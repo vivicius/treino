@@ -84,7 +84,7 @@ while ($true) {
   Show-Texto 'O relógio não guardou a chave. Tente de novo, ou escreva no próprio relógio, em Nuvem.' 'Yellow'
 }
 Show-Titulo 'Pronto'
-Show-Texto 'O Treino está na lista de apps do relógio. No primeiro treino ele pergunta se pode ler os batimentos: toque em Permitir.'
+Show-Texto 'O Treino está na lista de apps do relógio. No primeiro treino ele pede licença para batimentos, atividade e avisos: toque em Permitir nas três.'
 Show-Texto 'Para poupar bateria, desligue a "Depuração sem fio" no relógio.'
-[void](Invoke-Adb disconnect)
+[void](Invoke-Adb disconnect $rel) # só o relógio: não mexe em celular ligado na mesma ferramenta
 Stop-Tudo 'Bom treino!' 0
