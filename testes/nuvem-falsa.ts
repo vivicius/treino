@@ -1,5 +1,5 @@
 // Uma internet de mentira neste PC: GitHub, TickTick, o site do treino e (se pedir) uma cópia da Ficha.
-// deno run -A testes/nuvem-falsa.ts [--ficha caminho/da/copia.html] [--dados pasta] [--vazia]
+// deno run -A testes/nuvem-falsa.ts [--ficha caminho/da/copia.html] [--antiga versao/anterior.html, em /rede-afinidades/antiga.html] [--dados pasta] [--vazia]
 // Abre em http://localhost:4180/treino/ . Nada daqui sai para a internet de verdade.
 import { exemplo } from "./exemplo.ts";
 
@@ -60,7 +60,7 @@ const TIPOS: Record<string, string> = { html: "text/html", js: "text/javascript"
 
 if (import.meta.main) {
   const arg = (n: string) => { const i = Deno.args.indexOf(n); return i < 0 ? null : Deno.args[i + 1]; };
-  const f = new Falsa(), ficha = arg("--ficha"), dados = arg("--dados"), site = new URL("../site/", import.meta.url);
+  const f = new Falsa(), ficha = arg("--ficha"), antiga = arg("--antiga"), dados = arg("--dados"), site = new URL("../site/", import.meta.url);
   if (!Deno.args.includes("--vazia")) for (const [k, v] of Object.entries(exemplo())) f.por("treino/" + k, v);
   if (dados) for (const e of Deno.readDirSync(dados)) if (e.isFile && e.name.endsWith(".json")) f.por(e.name, Deno.readTextFileSync(`${dados}/${e.name}`));
   Deno.serve({ port: Number(arg("--porta") || 4180), hostname: "127.0.0.1", onListen: (a) => console.log(`pronto em http://localhost:${a.port}/treino/`) }, async (req) => {
@@ -72,7 +72,7 @@ if (import.meta.main) {
     if (p === "/_por" && req.method === "POST") { const c = await req.json(); f.por(c.caminho, c.dados); return json({ ok: 1 }); }
     if (p.startsWith("/rede-afinidades") && ficha) {
       // a cópia da Ficha conversa com esta nuvem, nunca com a de verdade
-      if (p === "/rede-afinidades/" || p.endsWith(".html")) return new Response((await Deno.readTextFile(ficha)).replaceAll("https://api.github.com", `${u.origin}/github`).replaceAll("https://vivicius.github.io", u.origin), { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" } });
+      if (p === "/rede-afinidades/" || p.endsWith(".html")) return new Response((await Deno.readTextFile(antiga && p.endsWith("/antiga.html") ? antiga : ficha)).replaceAll("https://api.github.com", `${u.origin}/github`).replaceAll("https://vivicius.github.io", u.origin), { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" } });
       return new Response("", { status: 404 });
     }
     if (/^\/_testes\/[\w-]+\.js$/.test(p)) return new Response(await Deno.readTextFile(new URL("." + p.slice(8), import.meta.url)), { headers: { "content-type": "text/javascript; charset=utf-8", "cache-control": "no-store" } });
