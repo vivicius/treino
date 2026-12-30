@@ -6,7 +6,7 @@ import { posicao } from './hoje.js';
 
 export function folhaDescansos({ args: [id], hoje }) {
   const P = G.plano(), t = P.treinos[id]; if (!t || t.del) return { titulo: 'Descansos', html: '<p class="vazio">Esta ficha foi apagada.</p>' };
-  const S = G.sessoes(), L = N.itensEm(P, t, hoje).filter(i => P.exercicios[i.ex].tipo !== 'cardio');
+  const S = G.sessoes(), L = N.itensEm(P, t, hoje).filter(i => P.exercicios[i.ex].tipo !== 'cardio' && !N.ehAlong(P.exercicios[i.ex]));
   const linha = i => {
     const ex = P.exercicios[i.ex], p = posicao(id, i.k), r = N.descansoReal(i, ex, S), d = `data-t="${esc(id)}" data-i="${p}" data-c="desc"`;
     const feito = r && r.media ? `<small>de verdade: ${r.media} s</small>` : '';
@@ -20,6 +20,6 @@ export function folhaDescansos({ args: [id], hoje }) {
 const limite = s => Math.min(600, Math.max(0, s));
 const mudar = (t, f) => G.mudarPlano('treinos', t, x => ({ ...x, itens: x.itens.map(f) }));
 export const acoesDescansos = {
-  descTodos: d => { const E = G.plano().exercicios; mudar(d.t, y => E[y.ex] && E[y.ex].tipo !== 'cardio' ? { ...y, desc: limite((y.desc ?? 60) + d.v * 15) } : y); },
+  descTodos: d => { const E = G.plano().exercicios; mudar(d.t, y => E[y.ex] && E[y.ex].tipo !== 'cardio' && !N.ehAlong(E[y.ex]) ? { ...y, desc: limite((y.desc ?? 60) + d.v * 15) } : y); },
   descUsar: d => mudar(d.t, (y, k) => k === +d.i ? { ...y, desc: limite(+d.v) } : y),
 };

@@ -3,7 +3,7 @@
 
 export const isObj = v => v !== null && typeof v === 'object' && !Array.isArray(v);
 const p2 = n => String(n).padStart(2, '0');
-const arred = (v, casas = 2) => Math.round((v + Number.EPSILON) * 10 ** casas) / 10 ** casas;
+export const arred = (v, casas = 2) => Math.round((v + Number.EPSILON) * 10 ** casas) / 10 ** casas;
 
 /* ---------- juntar versões: item por item, vence o mais novo ---------- */
 // JSON com as chaves em ordem: serve para comparar dois itens
@@ -47,11 +47,13 @@ export const mesDe = dia => dia.slice(0, 7);
 export const semanaDe = dia => { const s = segundaDe(dia); return Array.from({ length: 7 }, (_, i) => somaDias(s, i)); };
 
 /* ---------- treinos feitos ---------- */
-export const valeTreino = s => !!s && !s.del && (s.itens || []).some(i => (i.series || []).length > 0);
+// só alongar em casa fica guardado, mas não conta como treino feito
+export const valeTreino = s => !!s && !s.del && (s.itens || []).some(i => !i.along && (i.series || []).length > 0);
 export const maisNova = (a, b) => b.ini - a.ini;
 
 /* o que vale em cada dia: treino e exercício podem ter data para entrar (de) e para sair (ate).
-   ajustes.fases: [{ de, meta, series (no máximo), zera (recomeça do primeiro treino) }]. Vale a última que já começou. */
+   ajustes.fases: [{ de, meta, series (no máximo), zera (recomeça do primeiro treino), sobra (repetições que ainda dariam no fim da série) }].
+   Vale a última que já começou; meta e sobra continuam valendo até outra fase dizer diferente. */
 export const valeNoDia = (x, dia) => !dia || (!(x.de && dia < x.de) && !(x.ate && dia > x.ate));
 export const fasesDe = plano => { const v = ((plano.ajustes || {}).fases || {}).val; return Array.isArray(v) ? v.filter(f => isObj(f) && f.de).sort((a, b) => (a.de < b.de ? -1 : 1)) : []; };
 export const faseEm = (plano, dia) => fasesDe(plano).filter(f => f.de <= dia).at(-1) || null;
@@ -59,10 +61,11 @@ export function metaEm(plano, dia) {
   const f = fasesDe(plano).filter(f => f.de <= dia && f.meta > 0).at(-1);
   return Math.max(1, (f && f.meta) || ((plano.ajustes || {}).meta || {}).val || 3);
 }
-// trocar a meta vale desta semana em diante: as semanas que já passaram continuam com a meta que tinham
-export function fasesComMeta(plano, segunda, meta) {
+export const sobraEm = (plano, dia) => (fasesDe(plano).filter(f => f.de <= dia && f.sobra >= 0).at(-1) || {}).sobra ?? null;
+// trocar a meta (ou o quanto sobra) vale desta semana em diante: as semanas que já passaram continuam como eram
+export function fasesCom(plano, segunda, novo) {
   const F = fasesDe(plano), { zera: _z, ...atual } = faseEm(plano, segunda) || {}, mesma = F.find(f => f.de === segunda);
-  return [...F.filter(f => f.de !== segunda), mesma ? { ...mesma, meta } : { ...atual, de: segunda, meta }].sort((a, b) => (a.de < b.de ? -1 : 1));
+  return [...F.filter(f => f.de !== segunda), mesma ? { ...mesma, ...novo } : { ...atual, de: segunda, ...novo }].sort((a, b) => (a.de < b.de ? -1 : 1));
 }
 export const treinosEm = (plano, dia) => vivos(plano.treinos).filter(t => valeNoDia(t, dia)).sort(porOrdem);
 // os exercícios de um treino naquele dia. k é a posição na ficha inteira, sem contar exercício apagado
@@ -93,6 +96,15 @@ export const repsMin = item => Array.isArray(item.reps) ? item.reps[0] : item.re
 export const repsMax = item => Array.isArray(item.reps) ? item.reps[item.reps.length - 1] : item.reps ?? null;
 // percurso de distância fixa: só o tempo muda
 export const porDist = ex => ex.tipo === 'cardio' && (ex.campos || [])[0] === 'dist';
+/* alongamento: um exercício por tempo com posicoes [{ nome, seg, lados (1 ou 2), dica }], feitas uma atrás da outra.
+   etapas abre cada lado na sua vez, com o segundo em que começa e acaba. O relógio faz a mesma conta. */
+export function etapas(ex) {
+  const L = []; let t = 0;
+  for (const p of (ex && ex.posicoes) || []) if (p.seg > 0) for (const lado of p.lados === 2 ? ['lado direito', 'lado esquerdo'] : ['']) L.push({ nome: p.nome, lado, ini: t, fim: t += p.seg });
+  return L;
+}
+export const segAlong = ex => (etapas(ex).at(-1) || { fim: 0 }).fim;
+export const ehAlong = ex => segAlong(ex) > 0;
 // o ritmo em que ficou mais tempo na esteira (ou o nível, na bicicleta)
 export function ritmo(serie) {
   const T = (serie && serie.trechos) || []; let best = null, dur = -1;
@@ -104,7 +116,7 @@ export function sugestao(item, ex, ult, i = 0) {
   const S = ult ? ult.series : [], u = S[Math.min(i, S.length - 1)];
   if (ex.tipo === 'carga') return { kg: u ? u.kg : item.kg ?? null, reps: u ? u.reps : repsMin(item) };
   if (ex.tipo === 'corpo') return { reps: u ? u.reps : repsMin(item) };
-  if (ex.tipo === 'tempo') return { seg: item.seg ?? 30 };
+  if (ex.tipo === 'tempo') return { seg: segAlong(ex) || (item.seg ?? 30) };
   if (porDist(ex)) return { km: ex.km ?? 1 };
   const r = ritmo(S[S.length - 1]), nivel = (ex.campos || [])[0] === 'nivel';
   return nivel ? { min: item.min ?? 10, nivel: r ? r[0] : item.nivel ?? 5 } : { min: item.min ?? 10, vel: r ? r[0] : item.vel ?? 6, inc: r ? r[1] : item.inc ?? 0 };
@@ -116,12 +128,13 @@ export function podeSubir(item, ex, ult) {
   return kg > 0 && ult.series.every(s => s.reps >= repsMax(item)) ? arred(kg + (ex.passo || 2.5)) : null;
 }
 export function resumo(s) {
-  const r = { min: Math.max(0, Math.round(((s.fim || s.ini) - s.ini) / 60000 - (s.pausa || 0) / 60)), series: 0, volume: 0, cardio: 0, km: 0 };
+  const r = { min: Math.max(0, Math.round(((s.fim || s.ini) - s.ini) / 60000 - (s.pausa || 0) / 60)), series: 0, volume: 0, cardio: 0, km: 0, along: 0 };
   for (const i of s.itens || []) for (const x of i.series || []) {
     if (i.tipo === 'cardio') { r.cardio += x.seg || 0; r.km += x.km || 0; continue; }
+    if (i.along) { r.along += x.seg || 0; continue; }
     r.series++; if (i.tipo === 'carga' && i.unid !== 'placa') r.volume += (x.kg || 0) * (x.reps || 0);
   }
-  r.cardio = Math.round(r.cardio / 60); r.km = arred(r.km); r.volume = Math.round(r.volume); return r;
+  r.cardio = Math.round(r.cardio / 60); r.along = Math.round(r.along / 60); r.km = arred(r.km); r.volume = Math.round(r.volume); return r;
 }
 // melhor marca: mais peso (empate: mais repetições), mais repetições, mais tempo ou mais quilômetros. No percurso fixo, menos tempo
 const marca = (tipo, s) => tipo === 'percurso' ? [-(s.seg || 1e9), 0] : tipo === 'carga' ? [s.kg || 0, s.reps || 0] : tipo === 'corpo' ? [s.reps || 0, 0] : tipo === 'tempo' ? [s.seg || 0, 0] : [s.km || 0, 0];
@@ -131,7 +144,7 @@ export const melhorSerie = (tipo, series) => (series || []).reduce((m, s) => !m 
 export function recordes(sessoes, sessao) {
   const antes = sessoes.filter(s => valeTreino(s) && s.ini < sessao.ini), out = [], visto = new Set();
   for (const i of sessao.itens || []) {
-    const k = i.ex + '|' + (i.maq || ''); if (visto.has(k) || !(i.series || []).length) continue; visto.add(k);
+    const k = i.ex + '|' + (i.maq || ''); if (visto.has(k) || i.along || !(i.series || []).length) continue; visto.add(k);
     const tipo = i.dist ? 'percurso' : i.tipo, mesmos = s => s.itens.filter(x => x.ex === i.ex && (x.maq || '') === (i.maq || '') && (x.dist || 0) === (i.dist || 0)).flatMap(x => x.series || []);
     const velho = melhorSerie(tipo, antes.flatMap(mesmos)), novo = melhorSerie(tipo, mesmos(sessao));
     if (velho && (tipo !== 'cardio' || novo.km >= 1) && ganha(marca(tipo, novo), marca(tipo, velho))) out.push({ ex: i.ex, nome: i.nome, tipo: i.tipo, unid: i.unid, maq: i.maq || '', serie: novo, antes: velho });
@@ -212,6 +225,7 @@ export const ritmoTxt = s => s.km && s.seg ? `${relogio(s.seg / s.km)} por km` :
 export function metaTxt(item, ex) {
   if (porDist(ex)) return kmTxt(ex.km ?? 1);
   if (ex.tipo === 'cardio') return `${item.min ?? 10} min`;
+  if (ehAlong(ex)) return `${Math.round(segAlong(ex) / 60)} min`;
   if (ex.tipo === 'tempo') return `${item.series ?? 1} × ${item.seg ?? 30} s`;
   const a = repsMin(item), b = repsMax(item);
   return `${item.series ?? 1} × ${a === b ? a : `${a} a ${b}`}`;

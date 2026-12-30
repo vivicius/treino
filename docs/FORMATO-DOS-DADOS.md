@@ -26,6 +26,11 @@ Isso vale igual em `site/nucleo.js` e em `relogio/nucleo`. Os casos em `testes/c
       "campos": ["vel", "inc"], // só cardio: ["vel","inc"], ["nivel"] ou ["dist"] (percurso de distância fixa)
       "km": 1.2,                // só com ["dist"]: o tamanho do percurso
       "m": 0
+    },
+    "along-quadril": {
+      "nome": "Alongar quadril e pernas", "grupo": "alongamento", "tipo": "tempo",
+      "posicoes": [{ "nome": "Pombo", "seg": 55, "lados": 2, "dica": "como fazer" }], // alongamento guiado: o tempo é de cada lado
+      "m": 0
     }
   },
   "treinos": {
@@ -43,13 +48,13 @@ Isso vale igual em `site/nucleo.js` e em `relogio/nucleo`. Os casos em `testes/c
   "refeicoes": { "cafe": { "nome": "Café da manhã", "combinado": "com carboidrato", "ordem": 1, "aviso": "08:00", "m": 0 } }, // aviso: lembrete no relógio (opcional)
   "ajustes": { "meta": { "val": 3, "m": 0 }, "nascimento": { "val": null, "m": 0 }, "fcmax": { "val": null, "m": 0 },
     "altura": { "val": 178, "m": 0 },
-    "fases": { "val": [{ "de": "2027-03-01", "meta": 3, "series": 2, "zera": true }, { "de": "2027-03-08", "meta": 3 }], "m": 0 } }
+    "fases": { "val": [{ "de": "2027-03-01", "meta": 3, "series": 2, "sobra": 3, "zera": true }, { "de": "2027-03-08", "meta": 3 }], "m": 0 } }
 }
 ```
 
 Ajustes: `meta` (treinos por semana), `nascimento` (ano, para estimar o batimento máximo: 220 menos a idade), `fcmax` (batimento máximo medido, vale mais que a estimativa), `altura` (cm, para o IMC), `listaTreino` (lista do TickTick com os dias de treino), `fases` (abaixo).
 
-**Fases:** vale a última que já começou. `meta` = treinos por semana (sem ela, vale a de uma fase anterior, ou o ajuste `meta`); `series` = no máximo quantas séries de cada exercício; `zera` = a fila recomeça do primeiro treino. A semana usa a meta da segunda-feira dela.
+**Fases:** vale a última que já começou. `meta` = treinos por semana (sem ela, vale a de uma fase anterior, ou o ajuste `meta`); `series` = no máximo quantas séries de cada exercício; `sobra` = quantas repetições ainda dariam no fim de cada série (sem ela, vale a de uma fase anterior); `zera` = a fila recomeça do primeiro treino. A semana usa a meta da segunda-feira dela.
 
 ## `AAAA-MM.json`
 O mês é o do dia local em que o treino começou (`dia`).
@@ -70,6 +75,7 @@ O mês é o do dia local em que o treino começou (`dia`).
           "series": [ { "seg": 900, "km": 1.9, "trechos": [[0, 5.5, 0], [300, 8, 1]], "t": 0 } ] }
           // trechos: [segundo em que começou, velocidade, inclinação] ou [segundo, nível]
           // percurso de distância fixa: o item leva "dist": 1.2, o tamanho no dia; só se compara com a mesma distância
+          // alongamento: o item leva "along": true e uma série com os segundos feitos
       ],
       "fc": { "med": 128, "max": 165, "min": 88, "passo": 15, "serie": [98, 101, 0] }, // 0 = sem leitura
       "kcal": 312, "esf": 2, "nota": "...", "m": 0
@@ -86,6 +92,6 @@ O mês é o do dia local em que o treino começou (`dia`).
 - **Treino, até 8:** para cada semana (segunda a domingo), `min(1, treinos ÷ meta daquela semana)`. Soma as 8 últimas, contando a atual, ou as 8 já fechadas, o que for maior.
 - **Comida, até 2:** média dos últimos 28 dias de `min(1, refeições marcadas ÷ refeições combinadas)`, vezes 2. Hoje só entra se ajudar.
 - Sem nenhum registro, fica sem nota.
-- Conta como treino: pelo menos uma série feita. Dois treinos no mesmo dia contam uma vez.
+- Conta como treino: pelo menos uma série feita que não seja de alongamento. Dois treinos no mesmo dia contam uma vez.
 
 A conta existe em `site/nucleo.js` (`saude`) e na Ficha do Vini (`saudeCalc`). Mudou uma, mude a outra: `testes/ficha.test.ts` confere se dão o mesmo número.

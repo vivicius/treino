@@ -9,6 +9,8 @@ const MES = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho'
 const ESF = ['', 'leve', 'certo', 'pesado'];
 const selo = s => `<i class="selo cor-${esc(s.cor || 'amarela')}">${esc(letra(s.treino, s.nome))}</i>`;
 
+const feito = r => [r.series ? `${r.series} séries` : '', r.cardio ? `${r.cardio} min de cardio` : '', r.along && !r.series ? `${r.along} min de alongamento` : ''].filter(Boolean).join(', ');
+
 export function saudeHTML(hoje) {
   const s = N.saude(G.plano(), G.sessoes(), G.comida(), hoje), W = [...s.semanas].reverse().slice(1);
   return `<section class="saude"><h2>Saúde</h2><p class="nota-saude">${s.nivel === null ? '<b>–</b><span>aparece depois do primeiro registro</span>' : `<b>${N.num(s.nivel, 1)}</b><span>é o nível que está na Ficha: ${N.num(s.treino, 1)} de 8 pelos treinos e ${N.num(s.comida, 1)} de 2 pela comida</span>`}</p>
@@ -18,19 +20,19 @@ export function saudeHTML(hoje) {
 export function telaHistorico({ hoje, E }) {
   const S = G.sessoes().filter(s => !s.del), meses = [...new Set(S.map(s => N.mesDe(s.dia)))];
   return `<div class="historico">${saudeHTML(hoje)}${corpoHTML(E.largMeio())}<section class="lista"><header><h2>Treinos</h2><a class="bt" href="#/historico~anotar">${ic('mais')}Anotar um treino</a></header>${meses.map(m => `<h3>${MES[+m.slice(5) - 1]}${m.slice(0, 4) === hoje.slice(0, 4) ? '' : ' de ' + m.slice(0, 4)}</h3><ul>${S.filter(s => N.mesDe(s.dia) === m).map(s => {
-    const r = N.resumo(s), nota = s.nota || s.itens.some(i => i.nota); return `<li><a class="linha" href="#/historico~treino/${s.id}">${selo(s)}<span><b>${CURTO[N.dataDe(s.dia).getDay()]}, ${dm(s.dia)}</b><small>${r.series} séries${r.cardio ? `, ${r.cardio} min de cardio` : ''}</small></span><span class="dir">${r.min ? `${r.min} min` : ''}${s.fc ? `<small>${s.fc.med} bpm</small>` : ''}</span>${nota ? ic('nota') : ''}</a></li>`;
+    const r = N.resumo(s), nota = s.nota || s.itens.some(i => i.nota); return `<li><a class="linha" href="#/historico~treino/${s.id}">${selo(s)}<span><b>${CURTO[N.dataDe(s.dia).getDay()]}, ${dm(s.dia)}</b><small>${feito(r)}</small></span><span class="dir">${r.min ? `${r.min} min` : ''}${s.fc ? `<small>${s.fc.med} bpm</small>` : ''}</span>${nota ? ic('nota') : ''}</a></li>`;
   }).join('')}</ul>`).join('') || '<p class="vazio">Nenhum treino ainda. Os do relógio chegam sozinhos quando ele acha internet.</p>'}</section></div>`;
 }
 
 export function folhaTreino({ args: [id], E }) {
   const s = G.sessao(id); if (!s) return { titulo: 'Treino', html: '<p class="vazio">Este treino foi apagado.</p>' };
   const r = N.resumo(s), max = N.fcMaxima(G.plano()), R = N.recordes(G.sessoes(), s), edita = E.corrigindo === id, d = new Date(s.ini), h = x => `${x.getHours()}h${String(x.getMinutes()).padStart(2, '0')}`;
-  const numeros = [r.min ? [`${r.min} min`, 'de treino'] : null, r.series ? [r.series, r.series === 1 ? 'série' : 'séries'] : null, r.volume ? [`${N.num(r.volume, 0)} kg`, 'levantados'] : null, r.cardio ? [`${r.cardio} min`, r.km ? `de cardio, ${N.num(r.km)} km` : 'de cardio'] : null, s.kcal ? [s.kcal, 'kcal'] : null].filter(Boolean);
+  const numeros = [r.min ? [`${r.min} min`, 'de treino'] : null, r.series ? [r.series, r.series === 1 ? 'série' : 'séries'] : null, r.volume ? [`${N.num(r.volume, 0)} kg`, 'levantados'] : null, r.cardio ? [`${r.cardio} min`, r.km ? `de cardio, ${N.num(r.km)} km` : 'de cardio'] : null, r.along ? [`${r.along} min`, 'alongando'] : null, s.kcal ? [s.kcal, 'kcal'] : null].filter(Boolean);
   const item = (i, k) => {
     const [a, b] = feitoTxt(i), melhor = R.some(x => x.ex === i.ex && x.maq === (i.maq || ''));
     if (!edita) return `<tr><th scope="row">${esc(i.nome)}${i.maq ? `<small>${esc(i.maq)}</small>` : ''}</th><td><b>${a || '–'}</b> <span>${b}</span>${melhor ? '<em class="sobe">melhor marca</em>' : ''}${i.esf ? `<small>${ESF[i.esf]}</small>` : ''}${i.nota ? `<small class="fala">${esc(i.nota)}</small>` : ''}</td></tr>`;
     const D = (j, c) => `data-s="${id}" data-k="${k}" data-j="${j}" data-c="${c}"`, cx = (j, c, v, rot) => `<label>${rot ? `<span>${rot}</span>` : ''}<input inputmode="decimal" aria-label="${esc(i.nome)}, série ${j + 1}, ${c}" data-m="serie" ${D(j, c)} value="${v ?? ''}"></label>`;
-    return `<tr class="ed"><th scope="row">${esc(i.nome)}</th><td>${i.series.map((x, j) => `<div class="serie">${i.tipo === 'carga' ? cx(j, 'kg', N.num(x.kg ?? 0), i.unid === 'placa' ? 'placas' : 'kg') + cx(j, 'reps', x.reps, 'reps') : i.tipo === 'corpo' ? cx(j, 'reps', x.reps, 'reps') : i.tipo === 'tempo' ? cx(j, 'seg', x.seg, 'seg') : i.dist ? cx(j, 'min', N.relogio(x.seg || 0), 'min') : cx(j, 'min', N.num((x.seg || 0) / 60, 1), 'min') + cx(j, 'km', N.num(x.km || 0), 'km')}<button class="tirar" data-a="tirarSerie" ${D(j, '')} aria-label="Tirar a série ${j + 1}">${ic('x')}</button></div>`).join('')}<button class="bt" data-a="maisSerie" data-s="${id}" data-k="${k}">${ic('mais')}Série</button></td></tr>`;
+    return `<tr class="ed"><th scope="row">${esc(i.nome)}</th><td>${i.series.map((x, j) => `<div class="serie">${i.tipo === 'carga' ? cx(j, 'kg', N.num(x.kg ?? 0), i.unid === 'placa' ? 'placas' : 'kg') + cx(j, 'reps', x.reps, 'reps') : i.tipo === 'corpo' ? cx(j, 'reps', x.reps, 'reps') : i.tipo === 'tempo' && !i.along ? cx(j, 'seg', x.seg, 'seg') : i.dist || i.along ? cx(j, 'min', N.relogio(x.seg || 0), 'min') : cx(j, 'min', N.num((x.seg || 0) / 60, 1), 'min') + cx(j, 'km', N.num(x.km || 0), 'km')}<button class="tirar" data-a="tirarSerie" ${D(j, '')} aria-label="Tirar a série ${j + 1}">${ic('x')}</button></div>`).join('')}<button class="bt" data-a="maisSerie" data-s="${id}" data-k="${k}">${ic('mais')}Série</button></td></tr>`;
   };
   return { titulo: s.nome || 'Treino', sub: `${CURTO[N.dataDe(s.dia).getDay()]}, ${dm(s.dia)}${s.fonte === 'site' ? '' : `, das ${h(d)} às ${h(new Date(s.fim))}`}${s.esf ? `, ${ESF[s.esf]}` : ''}`, cor: s.cor, html: `<ul class="numeros">${numeros.map(([a, b]) => `<li><b>${a}</b><span>${b}</span></li>`).join('')}</ul>
     ${s.fc ? `<section><h3>Batimentos <small>média ${s.fc.med}, máximo ${s.fc.max}</small></h3>${graficoPulso(s.fc, max, { larg: E.largFolha })}${zonasHTML(s.fc, max)}${max ? '' : '<p class="vazio"><a href="#/ajustes">Diga o ano em que você nasceu</a> para ver as zonas.</p>'}</section>` : ''}
@@ -55,7 +57,7 @@ export const acoesHistorico = {
   anotarTreino: (d, el, E) => {
     const P = G.plano(), t = P.treinos[d.t], S = G.sessoes(), vez = {}, agora = Date.now(), id = 's' + agora.toString(36);
     const itens = N.itensEm(P, t, N.diaDe(agora)).map(i => {
-      const ex = P.exercicios[i.ex], v = (vez[i.ex] = (vez[i.ex] ?? -1) + 1), u = N.ultimaVez(S, i.ex, null, v), b = { ex: i.ex, nome: ex.nome, tipo: ex.tipo, ...(N.porDist(ex) ? { dist: ex.km ?? 1 } : {}), ...(ex.tipo === 'carga' ? { unid: ex.unid || 'kg' } : {}), ...(u && u.maq ? { maq: u.maq } : (ex.maqs || [])[0] ? { maq: ex.maqs[0] } : {}) };
+      const ex = P.exercicios[i.ex], v = (vez[i.ex] = (vez[i.ex] ?? -1) + 1), u = N.ultimaVez(S, i.ex, null, v), b = { ex: i.ex, nome: ex.nome, tipo: ex.tipo, ...(N.porDist(ex) ? { dist: ex.km ?? 1 } : {}), ...(N.ehAlong(ex) ? { along: true } : {}), ...(ex.tipo === 'carga' ? { unid: ex.unid || 'kg' } : {}), ...(u && u.maq ? { maq: u.maq } : (ex.maqs || [])[0] ? { maq: ex.maqs[0] } : {}) };
       const n = ex.tipo === 'cardio' ? 1 : i.series || 1; b.series = Array.from({ length: n }, (_, k) => { const g = N.sugestao(i, ex, u, k); return N.porDist(ex) ? { seg: u ? u.series[0].seg : Math.round((ex.km ?? 1) * 420), km: ex.km ?? 1, t: agora } : ex.tipo === 'carga' ? { kg: g.kg ?? 0, reps: g.reps, t: agora } : ex.tipo === 'corpo' ? { reps: g.reps, t: agora } : ex.tipo === 'tempo' ? { seg: g.seg, t: agora } : { seg: g.min * 60, ...(g.vel ? { km: Math.round(g.vel * g.min / 60 * 100) / 100, trechos: [[0, g.vel, g.inc]] } : { trechos: [[0, g.nivel]] }), t: agora }; });
       return b;
     });

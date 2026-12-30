@@ -25,7 +25,7 @@ export function telaAjustes() {
 }
 
 export const acoesAjustes = {
-  meta: d => G.mudarMeta(Math.min(7, Math.max(1, N.metaEm(G.plano(), N.diaDe(Date.now())) + +d.v))),
+  meta: d => G.mudarFase({ meta: Math.min(7, Math.max(1, N.metaEm(G.plano(), N.diaDe(Date.now())) + +d.v)) }),
   nuvem: () => G.sincronizarJa(),
   copiarChave: async (d, el, E) => { try { await navigator.clipboard.writeText(G.chave()); E.avisar('Chave copiada. Cole no instalador do relógio.'); } catch { E.avisar('O navegador não deixou copiar.'); } },
   desligarTT: (d, el, E) => { G.porChaveTT(''); E.pintar(); E.avisar('TickTick desligado neste aparelho. O que está lá continua.'); },

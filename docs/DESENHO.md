@@ -34,6 +34,10 @@
 - **Treino feito num dia sem tarefa** conclui a próxima aberta da mesma semana. Tarefa atrasada não é apagada nem empurrada sozinha.
 - **O treino muda com a data sem trocar de ficha:** cada exercício e cada treino pode ter "vale de" e "vale até", e as fases mudam a meta da semana e o número de séries. Assim as próximas semanas já ficam prontas e nada muda antes da hora.
 - **Cada semana é cobrada pela meta que tinha.** Passar de 3 para 4 treinos não derruba a nota das semanas antigas.
+- **Só alongar não é treino.** Fica guardado (`along: true` no exercício feito), mas não conta na semana, na Saúde, na fila A, B, C nem no TickTick. A regra está no site, no relógio e na Ficha.
+- **Alongamento antes, sem gastar o músculo do dia:** alongar parado por muito tempo tira força e, com os meses, crescimento do músculo que vai treinar logo depois. Então cada rotina vai fundo nos outros e fica em até 30 s nos do dia. Um teste confere isso.
+- **Dicas fora da página principal:** ficam em Histórico e no nome de cada exercício. Usam os números dele (séries por semana, ritmo do peso, proteína) e dizem de que estudo saíram.
+- **Quanto forçar é da fase** (`sobra`), não de cada exercício: um número só, que vai de 3 para 1 com as semanas.
 - **Descansos num painel só**, ao lado da pausa que ele faz de verdade. A sugestão de descansar mais só aparece quando as repetições caem ao longo das séries.
 - **Peso e altura sem teclado no relógio:** botões e borda. O peso da balança varia de um dia para o outro, então o site compara com o de umas semanas antes.
 - **Nível da Saúde:** cada semana com a meta de treinos cumprida vale 1 (as 8 últimas contam) e a comida dos últimos 28 dias vale até 2. Oito semanas cheias levam ao topo. A semana que está correndo só soma.
@@ -45,6 +49,7 @@
 - **O peso já vem escrito:** o da mesma série da última vez, até você mudar a carga no dia. Bateu o máximo de repetições em todas as séries: aparece "pode subir".
 - **Recorde de cardio só a partir de 1 km.** Aquecimento de 5 minutos não é recorde. No percurso de distância fixa vale o menor tempo, e só entre corridas da mesma distância.
 - **Percurso de distância fixa:** um toque ao sair ("Saí"), outro ao chegar ("Cheguei"). Sem GPS, que gastaria bateria para medir uma distância já sabida. Toque cedo demais pede confirmação.
+- **Alongamento guiado:** é um exercício por tempo com posições. O relógio vibra na troca, passa sozinho para a próxima e termina sozinho, porque a mão está no chão; por isso também a tela fica acesa. Dá para adiantar uma posição, e o que foi adiantado não entra no tempo feito. Num dia sem tempo, "pular hoje".
 - **Mudou a pausa no meio do treino:** vale para as próximas séries daquele exercício naquele dia; a ficha não muda.
 - **Lembrete de refeição:** alarme exato, um armado por vez, e volta sozinho depois de reiniciar o relógio. Antes de vibrar, olha na nuvem se a refeição já foi marcada pelo site. O botão "Comi" marca sem abrir o app.
 - **Recado do exercício** aparece embaixo do nome até a primeira série, e sempre na tela de controles.

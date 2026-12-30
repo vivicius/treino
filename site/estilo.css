@@ -123,6 +123,12 @@ input.caneta,textarea.caneta{font:500 22px/1.150 var(--mao);color:var(--caneta)}
 .grupo ul{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));column-gap:16px}.grupo li button{display:flex;align-items:center;gap:8px;min-height:44px;width:100%;text-align:left}.grupo .ic{color:var(--mut);width:18px}
 .dia-comida{display:grid;gap:8px}.dia-comida li{display:grid;gap:2px}.refeicoes div{flex:1;display:grid;gap:5px;min-width:0}.refeicoes{margin-bottom:4px}.corpo>.bt{justify-self:start}
 
+.agora{display:grid;gap:0;margin:0}.agora div{display:grid;grid-template-columns:84px 1fr;gap:12px;padding:10px 0;border-bottom:1px solid var(--ln)}.agora dt{font-weight:600}.agora dd{margin:0}
+.volume{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}.volume th,.volume td{border-top:1px solid var(--ln);padding:6px 0;text-align:right;font-weight:400}.volume tbody th{text-align:left}.volume tbody th::first-letter{text-transform:uppercase}.volume thead th{border:0;color:var(--mut);font-size:15px}.volume .cheio{color:var(--caneta);font-weight:600}.volume .pouco{color:var(--mut)}
+.mais{display:grid}.mais details{border-top:1px solid var(--ln)}.mais .ajuda{margin:8px 0}.descansos.tres li{grid-template-columns:1fr auto 44px;column-gap:4px}.medidas>.bt{margin-top:14px}
+.pontos{display:grid;gap:8px;padding:0 0 14px 18px;list-style:disc}.pontos li::marker{color:var(--mut)}
+.posicoes{display:grid;counter-reset:p}.posicoes li{counter-increment:p;display:grid;grid-template-columns:26px 1fr auto;column-gap:6px;padding:9px 0;border-bottom:1px solid var(--ln)}.posicoes li::before{content:counter(p);color:var(--mut);font-variant-numeric:tabular-nums}.posicoes p{grid-column:2/4;color:var(--mut)}
+
 /* gráficos */
 .gf{position:relative;touch-action:pan-y}.gf svg{display:block;max-width:100%;height:auto}.gf .gr{stroke:var(--ln);stroke-width:1}.gf .zl{stroke:var(--mut);stroke-width:1;stroke-dasharray:2 4;opacity:.7}.gf .tk{font:400 13.500px var(--imp);fill:var(--mut);font-variant-numeric:tabular-nums}
 .gf .ln{fill:none;stroke:var(--caneta);stroke-width:2.200;stroke-linejoin:round;stroke-linecap:round}.gf .pt{fill:var(--caneta);stroke:var(--pp);stroke-width:2}.gf .ar{fill:var(--lapis);opacity:.1}.pulso .ln{stroke:var(--lapis);stroke-width:1.800}

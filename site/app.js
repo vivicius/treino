@@ -8,11 +8,12 @@ import { telaComida, folhaDia, folhaRefeicoes, acoesComida, mudancasComida } fro
 import { telaHistorico, folhaTreino, folhaAnotar, acoesHistorico, mudancasHistorico } from './telas/historico.js';
 import { folhaDescansos, acoesDescansos } from './telas/descansos.js';
 import { folhaCorpo, acoesCorpo, mudancasCorpo } from './telas/corpo.js';
+import { folhaDicas, acoesDicas } from './telas/dicas.js';
 import { telaAjustes, acoesAjustes, mudancasAjustes, formulariosAjustes, NUVEM } from './telas/ajustes.js';
 
 const TELAS = { hoje: ['Hoje', 'haltere', telaHoje], comida: ['Comida', 'maca', telaComida], historico: ['Histórico', 'caderno', telaHistorico], ajustes: ['Ajustes', 'ajustes', telaAjustes] };
-const FOLHAS = { ex: folhaEx, escolher: folhaEscolher, dia: folhaDia, refeicoes: folhaRefeicoes, treino: folhaTreino, anotar: folhaAnotar, descansos: folhaDescansos, corpo: folhaCorpo };
-const ACOES = { ...acoesHoje, ...acoesEx, ...acoesComida, ...acoesHistorico, ...acoesDescansos, ...acoesCorpo, ...acoesAjustes };
+const FOLHAS = { ex: folhaEx, escolher: folhaEscolher, dia: folhaDia, refeicoes: folhaRefeicoes, treino: folhaTreino, anotar: folhaAnotar, descansos: folhaDescansos, corpo: folhaCorpo, dicas: folhaDicas };
+const ACOES = { ...acoesHoje, ...acoesEx, ...acoesComida, ...acoesHistorico, ...acoesDescansos, ...acoesCorpo, ...acoesDicas, ...acoesAjustes };
 const MUDANCAS = { ...mudancasHoje, ...mudancasEx, ...mudancasComida, ...mudancasHistorico, ...mudancasCorpo, ...mudancasAjustes };
 
 const $ = s => document.querySelector(s), folha = $('#folha'), aviso = $('#aviso');
@@ -45,6 +46,7 @@ let adiado = false;
 const escrevendo = () => { const a = document.activeElement; return a && a.matches('input:not([type=checkbox]),textarea,select') && !a.matches('[data-i]') && (folha.open || !folha.contains(a)); };
 const ALVOS = '[data-a],a[href],[data-i],[data-m]', assinatura = el => el && el.closest ? (el = el.closest(ALVOS)) && (el.dataset.a || el.dataset.m ? JSON.stringify(el.dataset) : el.dataset.i || el.getAttribute('href')) : null;
 function pintar(forcar) {
+  if (!rota) return; // chamaram antes de abrir: quem abre desenha
   if (!forcar && escrevendo()) { adiado = true; return; } adiado = false;
   const hoje = diaDe(Date.now()), foco = assinatura(document.activeElement), sel = document.activeElement && document.activeElement.matches('[data-i]') ? document.activeElement.selectionStart : null, [titulo, , ver] = TELAS[rota.nome];
   document.title = titulo === 'Hoje' ? 'Treino' : `${titulo} · Treino`; $('#titulo').textContent = titulo;

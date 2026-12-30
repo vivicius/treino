@@ -1,5 +1,5 @@
 // Tudo que está neste aparelho: guarda no IndexedDB, avisa as telas e manda para a nuvem.
-import { juntar, iguais, mesDe, vivos, maisNova, diaDe, segundaDe, fasesComMeta, pesosDe } from './nucleo.js';
+import { juntar, iguais, mesDe, vivos, maisNova, diaDe, segundaDe, fasesCom, pesosDe } from './nucleo.js';
 import { planoInicial } from './semente.js';
 import { criarNuvem, sincronizar, ChaveRecusada } from './nuvem.js';
 import { criarTickTick, sincronizarTickTick, acharLista, ChaveTickTick, ListaSumiu } from './ticktick.js';
@@ -58,7 +58,7 @@ export function mudar(nome, colecao, id, item) {
 export const apagar = (nome, colecao, id) => mudar(nome, colecao, id, { del: true });
 export const mudarPlano = (colecao, id, item) => mudar('plano', colecao, id, item);
 export const mudarAjuste = (k, val) => mudarPlano('ajustes', k, { val });
-export const mudarMeta = n => mudarAjuste('fases', fasesComMeta(plano(), segundaDe(diaDe(Date.now())), n));
+export const mudarFase = novo => mudarAjuste('fases', fasesCom(plano(), segundaDe(diaDe(Date.now())), novo)); // { meta } ou { sobra }
 export const anotarPeso = (dia, kg) => mudar(mesDe(dia), 'corpo', dia, kg ? { d: dia, kg } : { del: true });
 export const mudarSessao = (s, f) => mudar(mesDe(s.dia), 'sessoes', s.id, f);
 export const marcarComida = (dia, r, ok) => mudar(mesDe(dia), 'comida', `${dia}_${r}`, v => ({ ...v, d: dia, r, ok, del: undefined }));

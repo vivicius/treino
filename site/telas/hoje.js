@@ -2,6 +2,7 @@
 import * as N from '../nucleo.js';
 import * as G from '../guarda.js';
 import { esc, ic, caixinha, riscos } from '../desenhos.js';
+import { sobraTxt } from '../ganho.js';
 
 export const CORES = ['amarela', 'azul', 'rosa', 'verde', 'laranja', 'lilas'];
 const DIAS = ['seg', 'ter', 'qua', 'qui', 'sex', 'sáb', 'dom'];
@@ -37,16 +38,16 @@ function semana(hoje) {
 }
 
 function ficha(t, prox, hoje, edita) {
-  const P = G.plano(), todas = G.sessoes().filter(s => N.valeTreino(s)), S = todas.filter(s => s.treino === t.id), cols = S.slice(0, 5), itens = N.itensEm(P, t, hoje);
+  const P = G.plano(), todas = G.sessoes().filter(s => N.valeTreino(s)), S = todas.filter(s => s.treino === t.id), cols = S.slice(0, 5), itens = N.itensEm(P, t, hoje), sobra = N.sobraEm(P, hoje);
   if (edita) return editar(t, N.itensEm(P, t));
   const vezes = {};
   const linhas = itens.map((i, n) => {
     const ex = P.exercicios[i.ex], k = i.k, v = (vezes[i.ex] = (vezes[i.ex] ?? -1) + 1), sobe = N.podeSubir(i, ex, N.ultimaVez(todas, i.ex, null, v));
-    const r = i.desc && ex.tipo !== 'cardio' ? ` · ${i.desc} s` : '', extra = ex.tipo === 'cardio' && !N.porDist(ex) ? (ex.campos || [])[0] === 'nivel' ? ` · nível ${N.num(i.nivel ?? 5)}` : ` · ${N.num(i.vel ?? 6)} km/h` : '';
+    const r = i.desc && ex.tipo !== 'cardio' ? ` · ${i.desc} s` : '', extra = ex.tipo === 'cardio' && !N.porDist(ex) ? (ex.campos || [])[0] === 'nivel' ? ` · nível ${N.num(i.nivel ?? 5)}` : ` · ${N.num(i.vel ?? 6)} km/h` : N.ehAlong(ex) ? ` · ${ex.posicoes.length} posições` : '';
     return `<tr><th scope="row"><a href="#/hoje/${esc(t.id)}~ex/${esc(i.ex)}/${k}">${esc(ex.nome)}</a><span class="plano">${N.metaTxt(i, ex)}${r}${extra}</span>${sobe ? `<span class="sobe">${ic('cima')}${N.pesoTxt(sobe, ex.unid)}</span>` : ''}</th>${cols.map((s, c) => { const f = doItem(s, itens, n), [a, b] = f ? feitoTxt(f) : ['', '']; return `<td class="k${c}">${a ? `<b>${a}</b>` : '<i class="nao">–</i>'}${b ? `<span>${b}</span>` : ''}</td>`; }).join('')}${cols.length ? '' : '<td class="k0"></td>'}</tr>`;
   }).join('');
   return `<article class="ficha cor-${esc(t.cor || 'amarela')}" aria-label="${esc(t.nome)}"><header><div><h2>${esc(t.nome)}</h2>${t.sub ? `<p>${esc(t.sub)}</p>` : ''}</div><button class="bt" data-a="editar" data-t="${esc(t.id)}">${ic('lapis')}Editar</button></header>
-    <div class="faixa"><dl class="cab"><div><dt>Aluno</dt><dd>Vini</dd></div><div><dt>Feito</dt><dd>${S.length ? `${S.length} ${S.length === 1 ? 'vez' : 'vezes'}` : 'ainda não'}</dd></div>${S.length ? `<div><dt>Último</dt><dd>${dm(S[0].dia)}</dd></div>` : ''}</dl><a class="bt" href="#/hoje/${esc(t.id)}~descansos/${esc(t.id)}">${ic('relogio')}Descansos</a></div>
+    <div class="faixa"><dl class="cab"><div><dt>Aluno</dt><dd>Vini</dd></div><div><dt>Feito</dt><dd>${S.length ? `${S.length} ${S.length === 1 ? 'vez' : 'vezes'}` : 'ainda não'}</dd></div>${S.length ? `<div><dt>Último</dt><dd>${dm(S[0].dia)}</dd></div>` : ''}${sobra === null ? '' : `<div><dt>Esforço</dt><dd><a href="#/hoje/${esc(t.id)}~dicas">${sobraTxt(sobra)}</a></dd></div>`}</dl><a class="bt" href="#/hoje/${esc(t.id)}~descansos/${esc(t.id)}">${ic('relogio')}Descansos</a></div>
     <table><thead><tr><th scope="col">Exercício</th>${cols.map((s, c) => `<th scope="col" class="k${c}"><a href="#/historico~treino/${s.id}">${dm(s.dia)}</a></th>`).join('')}${cols.length ? '' : '<th class="k0" scope="col"><span class="plano">primeira vez</span></th>'}</tr></thead><tbody>${linhas || '<tr><td class="vazio">Nenhum exercício ainda. Toque em Editar.</td></tr>'}</tbody></table>${vemAi(P, t, hoje)}
     <footer>${prox ? `<p class="recado">${S.some(s => s.dia === hoje) ? '' : 'é o próximo no relógio'}</p>` : '<span></span>'}<button class="bt" data-a="anotarTreino" data-t="${esc(t.id)}">Anotar que fiz</button></footer></article>`;
 }
@@ -54,12 +55,12 @@ function ficha(t, prox, hoje, edita) {
 // o que já está marcado para mudar nesta ficha, com a data
 const juntaNomes = L => L.length > 1 ? L.slice(0, -1).join(', ') + ' e ' + L.at(-1) : L[0];
 function vemAi(P, t, hoje) {
-  const D = {}, em = (d, k, n) => ((D[d] ??= { entra: [], sai: [] })[k].push(n)), F = N.faseEm(P, hoje), depois = N.fasesDe(P).find(f => f.de > hoje), L = [];
+  const D = {}, em = (d, k, i) => { const n = P.exercicios[i.ex].nome.toLowerCase(); (D[d] ??= { entra: [], sai: [], n: {} })[k].push(n); D[d].n[k + n] = i.series; }, F = N.faseEm(P, hoje), depois = N.fasesDe(P).find(f => f.de > hoje), L = [];
   if (t.de && hoje < t.de) L.push(`Esta ficha começa em ${dm(t.de)}.`);
-  else for (const i of N.itensEm(P, t)) { const n = P.exercicios[i.ex].nome.toLowerCase(); if (i.de > hoje) em(i.de, 'entra', n); if (i.ate >= hoje) em(N.somaDias(i.ate, 1), 'sai', n); }
+  else for (const i of N.itensEm(P, t)) { if (i.de > hoje) em(i.de, 'entra', i); if (i.ate >= hoje) em(N.somaDias(i.ate, 1), 'sai', i); }
   if (F && F.series && depois && !(t.de && hoje < t.de)) L.push(`Até ${dm(N.somaDias(depois.de, -1))} são só ${F.series} séries de cada, para o corpo voltar.`);
-  for (const x of Object.values(D)) { const os2 = x.entra.filter(n => x.sai.includes(n)); x.entra = x.entra.filter(n => !os2.includes(n)); x.sai = x.sai.filter(n => !os2.includes(n)); }
-  for (const d of Object.keys(D).sort()) if (D[d].entra.length || D[d].sai.length) L.push(`Em ${dm(d)} ${[D[d].entra.length ? `entra ${juntaNomes(D[d].entra)}` : '', D[d].sai.length ? `sai ${juntaNomes(D[d].sai)}` : ''].filter(Boolean).join(' e ')}.`);
+  for (const x of Object.values(D)) { const os2 = x.entra.filter(n => x.sai.includes(n)); x.entra = x.entra.filter(n => !os2.includes(n)); x.sai = x.sai.filter(n => !os2.includes(n)); x.muda = os2.filter(n => x.n['entra' + n] !== x.n['sai' + n]).map(n => `${n} passa para ${x.n['entra' + n]} séries`); }
+  for (const d of Object.keys(D).sort()) if (D[d].entra.length || D[d].sai.length || D[d].muda.length) L.push(`Em ${dm(d)} ${[...D[d].muda, D[d].entra.length ? `entra ${juntaNomes(D[d].entra)}` : '', D[d].sai.length ? `sai ${juntaNomes(D[d].sai)}` : ''].filter(Boolean).join(' e ')}.`);
   return L.length ? `<p class="vem">${esc(L.join(' '))}</p>` : '';
 }
 const datas = i => [i.de ? `a partir de ${dm(i.de)}` : '', i.ate ? `até ${dm(i.ate)}` : ''].filter(Boolean).join(', ');
