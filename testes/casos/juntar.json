@@ -1,0 +1,44 @@
+[
+  {
+    "nome": "vence o mais novo, e o que só um tem fica",
+    "a": { "v": 1, "sessoes": { "s1": { "m": 10, "kcal": 100 }, "s2": { "m": 5, "kcal": 50 } } },
+    "b": { "v": 1, "sessoes": { "s1": { "m": 20, "kcal": 111 }, "s3": { "m": 7, "kcal": 70 } } },
+    "fica": { "v": 1, "sessoes": { "s1": { "m": 20, "kcal": 111 }, "s2": { "m": 5, "kcal": 50 }, "s3": { "m": 7, "kcal": 70 } } }
+  },
+  {
+    "nome": "apagado mais novo continua apagado",
+    "a": { "v": 1, "sessoes": { "s1": { "m": 30, "del": true } } },
+    "b": { "v": 1, "sessoes": { "s1": { "m": 20, "kcal": 111 } } },
+    "fica": { "v": 1, "sessoes": { "s1": { "m": 30, "del": true } } }
+  },
+  {
+    "nome": "mudou depois de apagar: volta",
+    "a": { "v": 1, "sessoes": { "s1": { "m": 30, "del": true } } },
+    "b": { "v": 1, "sessoes": { "s1": { "m": 40, "kcal": 111 } } },
+    "fica": { "v": 1, "sessoes": { "s1": { "m": 40, "kcal": 111 } } }
+  },
+  {
+    "nome": "empate decide pelo maior texto, igual dos dois lados",
+    "a": { "v": 1, "ajustes": { "meta": { "m": 5, "val": 3 } } },
+    "b": { "v": 1, "ajustes": { "meta": { "m": 5, "val": 4 } } },
+    "fica": { "v": 1, "ajustes": { "meta": { "m": 5, "val": 4 } } }
+  },
+  {
+    "nome": "duas refeições marcadas em aparelhos diferentes ficam as duas",
+    "a": { "v": 1, "comida": { "2026-12-30_cafe": { "d": "2026-12-30", "r": "cafe", "ok": true, "m": 100 } } },
+    "b": { "v": 1, "comida": { "2026-12-30_almoco": { "d": "2026-12-30", "r": "almoco", "ok": true, "m": 90 } } },
+    "fica": { "v": 1, "comida": { "2026-12-30_almoco": { "d": "2026-12-30", "r": "almoco", "ok": true, "m": 90 }, "2026-12-30_cafe": { "d": "2026-12-30", "r": "cafe", "ok": true, "m": 100 } } }
+  },
+  {
+    "nome": "coleção que só um conhece e campo novo são preservados",
+    "a": { "v": 1, "sessoes": {} },
+    "b": { "v": 2, "futuro": { "x": { "m": 1, "novo": [1, { "a": "é" }] } }, "sessoes": { "s1": { "m": 1, "campoNovo": "fica" } } },
+    "fica": { "v": 2, "futuro": { "x": { "m": 1, "novo": [1, { "a": "é" }] } }, "sessoes": { "s1": { "m": 1, "campoNovo": "fica" } } }
+  },
+  {
+    "nome": "um lado vazio",
+    "a": {},
+    "b": { "v": 1, "sessoes": { "s1": { "m": 1 } } },
+    "fica": { "v": 1, "sessoes": { "s1": { "m": 1 } } }
+  }
+]

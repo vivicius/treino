@@ -1,0 +1,12 @@
+# ferramentas e montagem
+relogio/.gradle/
+relogio/build/
+relogio/*/build/
+relogio/local.properties
+relogio/.kotlin/
+*.apk
+*.jks
+node_modules/
+# nunca vai para a internet
+dados-de-teste/
+.claude/

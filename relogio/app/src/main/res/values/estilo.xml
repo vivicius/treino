@@ -1,0 +1,7 @@
+<resources>
+    <color name="cartolina">#F3DD8B</color>
+    <style name="Treino" parent="@android:style/Theme.DeviceDefault">
+        <item name="android:windowBackground">@android:color/black</item>
+        <item name="android:windowSplashScreenBackground">@android:color/black</item>
+    </style>
+</resources>

@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-content">
+<title>Treino</title>
+<meta name="description" content="Ficha de treino e comida do Vini, ligada ao relógio.">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#f6f1e7">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icones/icone.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icones/icone-192.png">
+<link rel="preload" href="fontes/archivo-narrow.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fontes/caveat.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="estilo.css">
+<script>/* o tema entra antes de desenhar, para não piscar */try{var t=localStorage.getItem('rede-tema')||'auto';if(t==='dark'||t!=='light'&&matchMedia('(prefers-color-scheme: dark)').matches)document.documentElement.classList.add('escuro')}catch(e){}</script>
+</head>
+<body>
+<header class="topo"><div><h1 id="titulo">Hoje</h1><p id="data"></p></div><button id="nuvem" data-a="nuvem" aria-label="Nuvem"></button></header>
+<main id="tela"></main>
+<nav class="menu" aria-label="Telas"><i id="pilula" aria-hidden="true"></i><div id="abas"></div></nav>
+<dialog id="folha" aria-labelledby="titulo-folha"></dialog>
+<div id="aviso" role="status" aria-live="polite"></div>
+<noscript><p>Este site precisa de JavaScript.</p></noscript>
+<script type="module" src="app.js"></script>
+</body>
+</html>

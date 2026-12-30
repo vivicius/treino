@@ -1,0 +1,72 @@
+{
+  "plano": {
+    "v": 1,
+    "exercicios": {
+      "supino": { "nome": "Supino", "tipo": "carga", "unid": "kg", "passo": 2.5, "m": 0 },
+      "barra": { "nome": "Barra fixa", "tipo": "corpo", "m": 0 },
+      "prancha": { "nome": "Prancha", "tipo": "tempo", "m": 0 },
+      "esteira": { "nome": "Esteira", "tipo": "cardio", "campos": ["vel", "inc"], "m": 0 },
+      "bike": { "nome": "Bicicleta", "tipo": "cardio", "campos": ["nivel"], "m": 0 }
+    },
+    "treinos": {
+      "A": { "nome": "Treino A", "ordem": 1, "itens": [], "m": 0 },
+      "B": { "nome": "Treino B", "ordem": 2, "itens": [], "m": 0 },
+      "C": { "nome": "Treino C", "ordem": 3, "itens": [], "m": 0 },
+      "X": { "nome": "Apagado", "ordem": 4, "itens": [], "m": 0, "del": true }
+    }
+  },
+  "sessoes": [
+    { "id": "s0", "dia": "2026-12-20", "ini": 500, "fim": 500, "itens": [{ "ex": "remo", "nome": "Remo", "tipo": "cardio", "series": [{ "seg": 120, "km": 0.4 }] }] },
+    { "id": "s1", "dia": "2026-12-21", "treino": "A", "ini": 1000, "fim": 3601000, "pausa": 600, "itens": [
+      { "ex": "esteira", "nome": "Esteira", "tipo": "cardio", "series": [{ "seg": 300, "km": 0.46, "trechos": [[0, 5.5, 0]] }] },
+      { "ex": "supino", "nome": "Supino", "tipo": "carga", "unid": "kg", "maq": "MB", "series": [{ "kg": 40, "reps": 12 }, { "kg": 40, "reps": 12 }, { "kg": 40, "reps": 12 }] },
+      { "ex": "barra", "nome": "Barra fixa", "tipo": "corpo", "series": [{ "reps": 5 }, { "reps": 4 }] },
+      { "ex": "esteira", "nome": "Esteira", "tipo": "cardio", "series": [{ "seg": 900, "km": 1.9, "trechos": [[0, 6, 1], [120, 8, 2], [780, 5, 0]] }] }
+    ] },
+    { "id": "s2", "dia": "2026-12-23", "treino": "B", "ini": 2000, "fim": 2000, "itens": [
+      { "ex": "supino", "nome": "Supino", "tipo": "carga", "unid": "kg", "maq": "MR", "series": [{ "kg": 30, "reps": 10 }, { "kg": 32.5, "reps": 8 }] }
+    ] },
+    { "id": "s3", "dia": "2026-12-24", "treino": "C", "ini": 3000, "fim": 3000, "itens": [{ "ex": "supino", "nome": "Supino", "tipo": "carga", "series": [] }] },
+    { "id": "s4", "dia": "2026-12-25", "treino": "C", "ini": 4000, "fim": 4000, "del": true, "itens": [{ "ex": "barra", "tipo": "corpo", "series": [{ "reps": 50 }] }] }
+  ],
+  "proximo": "C",
+  "ultima": [
+    { "ex": "supino", "maq": null, "vez": 0, "dia": "2026-12-23", "maqFica": "MR" },
+    { "ex": "supino", "maq": "MB", "vez": 0, "dia": "2026-12-21", "maqFica": "MB" },
+    { "ex": "esteira", "maq": null, "vez": 0, "dia": "2026-12-21", "seg": 300 },
+    { "ex": "esteira", "maq": null, "vez": 1, "dia": "2026-12-21", "seg": 900 },
+    { "ex": "esteira", "maq": null, "vez": 5, "dia": "2026-12-21", "seg": 900 },
+    { "ex": "barra", "maq": null, "vez": 0, "dia": "2026-12-21" },
+    { "ex": "supino", "maq": "XX", "vez": 0, "dia": null },
+    { "ex": "prancha", "maq": null, "vez": 0, "dia": null }
+  ],
+  "sugestao": [
+    { "nome": "copia a mesma série da última vez", "item": { "ex": "supino", "series": 3, "reps": [8, 12] }, "maq": "MR", "i": 0, "da": { "kg": 30, "reps": 10 } },
+    { "nome": "segunda série da última vez", "item": { "ex": "supino", "series": 3, "reps": [8, 12] }, "maq": "MR", "i": 1, "da": { "kg": 32.5, "reps": 8 } },
+    { "nome": "série a mais repete a última", "item": { "ex": "supino", "series": 3, "reps": [8, 12] }, "maq": "MR", "i": 2, "da": { "kg": 32.5, "reps": 8 } },
+    { "nome": "primeira vez, sem carga definida", "item": { "ex": "supino", "series": 3, "reps": [8, 12] }, "maq": "XX", "i": 0, "da": { "kg": null, "reps": 8 } },
+    { "nome": "primeira vez, com carga na ficha", "item": { "ex": "supino", "series": 3, "reps": [8, 12], "kg": 20 }, "maq": "XX", "i": 0, "da": { "kg": 20, "reps": 8 } },
+    { "nome": "só repetições", "item": { "ex": "barra", "series": 3, "reps": [3, 5] }, "maq": null, "i": 1, "da": { "reps": 4 } },
+    { "nome": "tempo vem da ficha", "item": { "ex": "prancha", "series": 3, "seg": 40 }, "maq": null, "i": 0, "da": { "seg": 40 } },
+    { "nome": "esteira usa o ritmo em que ficou mais tempo", "item": { "ex": "esteira", "min": 15, "vel": 6, "inc": 2 }, "maq": null, "vez": 1, "i": 0, "da": { "min": 15, "vel": 8, "inc": 2 } },
+    { "nome": "bicicleta sem histórico usa a ficha", "item": { "ex": "bike", "min": 10, "nivel": 4 }, "maq": null, "i": 0, "da": { "min": 10, "nivel": 4 } }
+  ],
+  "sobe": [
+    { "item": { "ex": "supino", "series": 3, "reps": [8, 12] }, "maq": "MB", "da": 42.5 },
+    { "item": { "ex": "supino", "series": 3, "reps": [8, 12] }, "maq": "MR", "da": null },
+    { "item": { "ex": "supino", "series": 4, "reps": [8, 12] }, "maq": "MB", "da": null },
+    { "item": { "ex": "barra", "series": 2, "reps": [3, 4] }, "maq": null, "da": null }
+  ],
+  "resumo": { "id": "s1", "da": { "min": 50, "series": 5, "volume": 1440, "cardio": 20, "km": 2.36 } },
+  "recordes": {
+    "sessao": { "ini": 9000, "itens": [
+      { "ex": "supino", "nome": "Supino", "tipo": "carga", "unid": "kg", "maq": "MB", "series": [{ "kg": 40, "reps": 11 }, { "kg": 42.5, "reps": 6 }] },
+      { "ex": "supino", "nome": "Supino", "tipo": "carga", "unid": "kg", "maq": "MR", "series": [{ "kg": 32.5, "reps": 8 }] },
+      { "ex": "barra", "nome": "Barra fixa", "tipo": "corpo", "series": [{ "reps": 6 }] },
+      { "ex": "prancha", "nome": "Prancha", "tipo": "tempo", "series": [{ "seg": 60 }] },
+      { "ex": "remo", "nome": "Remo", "tipo": "cardio", "series": [{ "seg": 180, "km": 0.6 }] },
+      { "ex": "esteira", "nome": "Esteira", "tipo": "cardio", "series": [{ "seg": 1200, "km": 2.4 }] }
+    ] },
+    "da": ["supino|MB", "barra|", "esteira|"]
+  }
+}
