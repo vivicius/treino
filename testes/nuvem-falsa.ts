@@ -63,7 +63,7 @@ export class Falsa {
 // a lista Treino como ela fica no TickTick: uma tarefa por dia, sem horário
 export function diasDeTreino(f: Falsa, dias: string[], lista = "lista-treino") {
   if (!f.listas.some((l) => l.id === lista)) f.listas.push({ id: lista, name: "🏋️Treino", closed: false });
-  for (const d of dias) { const id = "dia-" + d, dia = new Date(d + "T00:00").toISOString().slice(0, 19) + "+0000"; f.tarefas.set(id, { id, projectId: lista, title: "Treino A", content: "", status: 0, isAllDay: true, startDate: dia, dueDate: dia, items: [] }); }
+  for (const d of dias) { const id = "dia-" + d, dia = new Date(d + "T00:00").toISOString().slice(0, 19) + "+0000"; f.tarefas.set(id, { id, projectId: lista, title: "Treino A", content: "", kind: "TEXT", status: 0, isAllDay: true, startDate: dia, dueDate: dia, items: [] }); }
 }
 
 const TIPOS: Record<string, string> = { html: "text/html", js: "text/javascript", css: "text/css", json: "application/json", webmanifest: "application/manifest+json", woff2: "font/woff2", png: "image/png", svg: "image/svg+xml" };

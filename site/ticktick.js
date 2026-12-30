@@ -15,6 +15,14 @@ export const tituloTreino = t => t.sub ? `${t.nome} · ${t.sub}` : t.nome;
 export const linhasTreino = (plano, t, dia) => itensEm(plano, t, dia).map(i => `${plano.exercicios[i.ex].nome}: ${metaTxt(i, plano.exercicios[i.ex])}`);
 // linha escrita por linhasTreino (mesmo de exercício que mudou de nome). O que você escrever na tarefa fica
 const linhaNossa = plano => { const nomes = Object.values(plano.exercicios || {}).map(e => e.nome && e.nome + ': ').filter(Boolean); return l => /^.+: (\d+ [×x] \d+( a \d+| s)?|[\d,]+ (min|km|m))$/.test(l) || nomes.some(n => l.startsWith(n)); };
+// Cada exercício é um item de marcar. O que já estava marcado continua marcado, mesmo se mudarem as séries; item e texto seus ficam, no fim
+function checklist(plano, tr, t, daqui) {
+  const tem = itensDe(t), nome = l => String(l).split(': ')[0], nossos = tem.filter(i => daqui(i.title));
+  const pega = l => { const k = [i => i.title === l, i => nome(i.title) === nome(l)].map(f => nossos.findIndex(f)).find(k => k >= 0); return k === undefined ? null : nossos.splice(k, 1)[0]; };
+  const items = [...linhasTreino(plano, tr, t.dia).map(l => { const i = pega(l); return { ...i, title: l, status: i?.status || 0 }; }), ...tem.filter(i => !daqui(i.title))].map((i, sortOrder) => ({ ...i, sortOrder }));
+  return { items, desc: [...new Set([...limpo(t.desc), ...limpo(t.content)])].filter(l => !daqui(l)).join('\n') };
+}
+const itensDe = t => [...(t.items || [])].map(i => ({ ...i, title: String(i.title || '') })).sort((a, b) => (a.sortOrder || 0) - (b.sortOrder || 0));
 const nossa = plano => { const nomes = Object.values(plano.treinos || {}).map(t => t.nome).filter(Boolean); return t => /^Treino [A-Z]( ·|$)/.test(t.title || '') || nomes.some(n => t.title === n || String(t.title).startsWith(n + ' · ')); };
 
 export function criarTickTick({ api, chave }) {
@@ -45,7 +53,7 @@ export async function acharLista(tt, id) {
 /**
  * sessoes: os treinos feitos. ligadas: { sessão: { tarefa } }, o que já foi concluído por causa de cada treino.
  * ligar(sessao, tarefa): guarda essa ligação, para o mesmo treino não concluir duas tarefas.
- * escrito: { tarefa: texto } do que já foi mandado. Se o TickTick guardar o texto de outro jeito, não fica mandando de novo.
+ * escrito: { tarefa: texto } do que já foi mandado. Se o TickTick guardar de outro jeito, não fica mandando de novo.
  */
 export async function sincronizarTickTick({ tt, lista, plano, sessoes, ligadas, hoje, ligar, escrito = {} }) {
   const T = (await tt.tarefas(lista, somaDias(hoje, -ATRAS), somaDias(hoje, FRENTE)) || []).filter(nossa(plano)).map(t => ({ ...t, projectId: t.projectId || lista, dia: diaDaTarefa(t) })).filter(t => t.dia).sort((a, b) => (a.dia < b.dia ? -1 : a.dia > b.dia ? 1 : a.id < b.id ? -1 : 1));
@@ -69,10 +77,10 @@ export async function sincronizarTickTick({ tt, lista, plano, sessoes, ligadas, 
   const prox = T.filter(t => !t.status && t.dia >= hoje), seq = sequencia(plano, S, prox.map(t => t.dia)), daqui = linhaNossa(plano);
   for (const [i, t] of prox.entries()) {
     const tr = seq[i]; if (!tr) continue;
-    const title = tituloTreino(tr), meu = limpo(t.content).filter(l => !daqui(l)), content = [...linhasTreino(plano, tr, t.dia), ...(meu.length ? ['', ...meu] : [])].join('\n'), novo = title + '\n' + content;
-    if (t.title === title && limpo(t.content).join('\n') === limpo(content).join('\n')) continue;
+    const title = tituloTreino(tr), { items, desc } = checklist(plano, tr, t, daqui), nomes = L => L.map(i => i.title).join('\n'), novo = ['checklist', title, nomes(items), desc].join('\n');
+    if (t.title === title && t.kind === 'CHECKLIST' && !limpo(t.content).length && limpo(t.desc).join('\n') === desc && nomes(itensDe(t)) === nomes(items)) continue;
     if (escrito[t.id] === novo) continue;
-    await tt.mudar({ id: t.id, projectId: t.projectId, title, content, isAllDay: t.isAllDay, startDate: t.startDate, dueDate: t.dueDate, timeZone: t.timeZone });
+    await tt.mudar({ id: t.id, projectId: t.projectId, title, kind: 'CHECKLIST', content: '', desc, items, isAllDay: t.isAllDay, startDate: t.startDate, dueDate: t.dueDate, timeZone: t.timeZone });
     escrito[t.id] = novo; mudou++;
   }
   return mudou;
