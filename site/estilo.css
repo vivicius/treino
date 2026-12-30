@@ -135,6 +135,7 @@ input.caneta,textarea.caneta{font:500 22px/1.150 var(--mao);color:var(--caneta)}
   #abas{position:relative}#abas a{display:flex;align-items:center;gap:8px;color:rgba(255,255,255,.66);font:600 15px/1 system-ui,'Segoe UI',sans-serif;padding:11px 20px;border-radius:999px}#abas a:hover{color:#fff}#abas a[aria-current]{color:#161412}#abas .ic{width:19px;height:19px}#abas .fora{border-left:1px solid rgba(255,255,255,.16);border-radius:0 999px 999px 0;margin-left:6px}
   #pilula{display:block;position:absolute;left:5px;top:5px;bottom:5px;border-radius:999px;background:#f6f1e7;transition:transform .52s cubic-bezier(.32,.72,0,1),width .52s cubic-bezier(.32,.72,0,1)}#aviso{bottom:92px}
   #tela>.hoje{grid-template-columns:minmax(0,1fr) 330px;grid-template-rows:auto auto 1fr;column-gap:52px}.fichario{grid-area:1/1/4/2}.hoje>:not(.fichario){grid-column:2}.pratos{grid-template-columns:1fr}.prato{min-height:50px}.ficha{padding:22px 26px 18px}
+  #tela>.ajustes{display:block;max-width:none;columns:2;column-gap:72px}.ajustes section{break-inside:avoid;margin-bottom:34px}
   #tela>.comida{grid-template-columns:minmax(0,1.300fr) minmax(320px,1fr);column-gap:60px}.comida>.bt{justify-self:start;grid-column:1}.grade td button,.grade tbody th a{height:58px}.grade thead th:first-child{width:96px}
   #tela>.historico{grid-template-columns:minmax(0,1fr) minmax(0,1.150fr);column-gap:60px;align-items:start}
   #folha{margin:auto;border-radius:12px;max-height:86dvh}

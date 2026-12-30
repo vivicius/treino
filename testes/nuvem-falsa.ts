@@ -10,6 +10,7 @@ const b64 = (s: string) => { let r = ""; for (const b of new TextEncoder().encod
 const deB64 = (s: string) => new TextDecoder().decode(Uint8Array.from(atob(s.replace(/\s/g, "")), (c) => c.charCodeAt(0)));
 
 export class Falsa {
+  vez = "sha" + Date.now().toString(36) + "x"; // muda a cada vez que liga: versão velha guardada no aparelho não passa por nova
   arqs = new Map<string, { sha: string; txt: string }>(); // caminho no repositório → conteúdo
   listas: Obj[] = [{ id: "inbox1", name: "Entrada", closed: false }];
   tarefas = new Map<string, Obj>();
@@ -17,7 +18,7 @@ export class Falsa {
   antesDeGravar: (() => void) | null = null; // simula outro aparelho gravando bem no meio
   chave = "chave-de-teste"; chaveTT = "tt-de-teste";
 
-  por(caminho: string, dados: unknown) { this.arqs.set(caminho, { sha: "sha" + ++this.n, txt: typeof dados === "string" ? dados : JSON.stringify(dados) }); }
+  por(caminho: string, dados: unknown) { this.arqs.set(caminho, { sha: this.vez + ++this.n, txt: typeof dados === "string" ? dados : JSON.stringify(dados) }); }
   ler(caminho: string) { const a = this.arqs.get(caminho); return a && JSON.parse(a.txt); }
 
   async github(req: Request, caminho: string): Promise<Response> {
