@@ -1,5 +1,5 @@
 ﻿# Instala ou atualiza o app Treino no relógio, pelo Wi-Fi. Abra pelo "Instalar no relógio.cmd".
-param([string]$Adb = '')
+param([string]$Adb = '', [switch]$SoChave) # -SoChave: não instala, só manda a chave ("Mandar a chave para o relógio.cmd")
 $ErrorActionPreference = 'Continue'
 [Console]::OutputEncoding = [Text.Encoding]::UTF8
 $pacote = 'io.github.vivicius.treino'; $apk = Join-Path $PSScriptRoot '..\pronto\treino.apk'
@@ -17,7 +17,7 @@ if (-not $Adb) {
 $jaAberto = [bool](Get-Process adb -ErrorAction SilentlyContinue)
 Show-Titulo 'Treino no relógio'
 if (-not $Adb) { $jaAberto = $true; Stop-Tudo 'Falta a ferramenta que conversa com o relógio (Android Platform-Tools). Peça para o Claude instalar.' }
-if (-not (Test-Path $apk)) { Stop-Tudo 'Não achei o app montado (pronto\treino.apk). Peça para o Claude montar.' }
+if (-not $SoChave -and -not (Test-Path $apk)) { Stop-Tudo 'Não achei o app montado (pronto\treino.apk). Peça para o Claude montar.' }
 
 # o relógio ligado agora, e não um celular que esteja no cabo
 function Get-Relogio {
@@ -59,6 +59,9 @@ while (-not $rel) {
   if (-not $rel) { Show-Texto 'Pareou, mas não consegui conversar com o relógio. Veja se os dois estão no mesmo Wi-Fi e vamos outra vez.' 'Yellow' }
 }
 
+if ($SoChave) {
+  if ((Invoke-Adb -s $rel shell pm path $pacote) -notmatch 'package:') { Stop-Tudo 'O Treino ainda não está neste relógio. Abra antes o "Instalar no relógio.cmd".' }
+} else {
 $sdk = 0; [void][int]::TryParse((Invoke-Adb -s $rel shell getprop ro.build.version.sdk).Trim(), [ref]$sdk)
 if ($sdk -lt 34) { Stop-Tudo 'O sistema deste relógio é antigo demais para o app. Atualize o relógio e tente de novo.' }
 Show-Titulo "Instalando no $((Invoke-Adb -s $rel shell getprop ro.product.model).Trim())"
@@ -70,6 +73,7 @@ Show-Texto 'Instalado.' 'Green'
 Show-Texto 'Preparando para abrir rápido...'
 [void](Invoke-Adb -s $rel shell cmd package compile -m speed -f $pacote)
 [void](Invoke-Adb -s $rel shell am start -n "$pacote/.MainActivity")
+}
 
 Show-Titulo 'Ligar na nuvem'
 Show-Texto 'No site do Treino, em Ajustes, toque em "Copiar a chave para o relógio". Depois volte aqui.'
@@ -79,9 +83,10 @@ while ($true) {
   $k = "$(Get-Clipboard -Raw)".Trim()
   if ($k -notmatch '^(ghp|github_pat)_[A-Za-z0-9_]{20,}$') { Show-Texto 'O que está copiado não é a chave. Copie de novo no site.' 'Yellow'; continue }
   # vai pela entrada do programa, para a chave não aparecer na tela nem na lista de programas do PC
-  $r = ($k | & $Adb -s $rel shell "read -r k; am broadcast --include-stopped-packages -n $pacote/.ChaveReceiver --es chave `$k" 2>&1 | ForEach-Object { "$_" }) -join "`n"
+  # o tr tira o que não é da chave: com o chcp 65001 do .cmd, o PowerShell põe 3 bytes invisíveis (BOM) na frente
+  $r = ($k | & $Adb -s $rel shell "read -r k; k=`$(printf %s `$k | tr -cd A-Za-z0-9_); am broadcast --include-stopped-packages -n $pacote/.ChaveReceiver --es chave `$k" 2>&1 | ForEach-Object { "$_" }) -join "`n"
   if ($r -match 'result=1') { Set-Clipboard -Value ' '; Show-Texto 'Chave guardada no relógio, e apagada da área de transferência do PC.' 'Green'; break }
-  Show-Texto 'O relógio não guardou a chave. Tente de novo, ou escreva no próprio relógio, em Nuvem.' 'Yellow'
+  Show-Texto 'O relógio não guardou a chave. Aperte Enter para tentar de novo. Se repetir, mostre esta resposta para o Claude:' 'Yellow'; Show-Texto ($r -replace '(ghp|github_pat)_\w+', '(chave)')
 }
 Show-Titulo 'Pronto'
 Show-Texto 'O Treino está na lista de apps do relógio. No primeiro treino ele pede licença para batimentos, atividade e avisos: toque em Permitir nas três.'
