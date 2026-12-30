@@ -39,6 +39,9 @@ android {
     packaging { resources { excludes += "/META-INF/{AL2.0,LGPL2.1}" } }
 }
 
+// ./gradlew :app:pronto monta o app e deixa onde o instalador procura
+tasks.register<Copy>("pronto") { dependsOn("assembleRelease"); from(layout.buildDirectory.file("outputs/apk/release/app-release.apk")); into(rootDir.parentFile.resolve("pronto")); rename { "treino.apk" } }
+
 dependencies {
     implementation(project(":nucleo"))
     implementation(platform("androidx.compose:compose-bom:2026.12.00"))
