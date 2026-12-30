@@ -54,6 +54,18 @@ class CentralTest {
         c.marcarComida("almoco"); assertEquals(false to "com salada", c.comida.value[k]!!.let { it.ok to it.nota }); assertEquals(m + 6, c.comida.value[k]!!.m); assertEquals(2, avisos)
     }
 
+    @Test fun `lembrete marca sem desmarcar, no dia certo`() {
+        val c = abrir(); c.marcarComida("cafe", "2026-12-30", true); c.marcarComida("cafe", "2026-12-30", true); assertTrue(c.comeu("cafe")); assertFalse(c.comeu("cafe", "2026-12-29"))
+        c.marcarComida("tarde", "2026-11-30", true); assertEquals(setOf("2026-12", "2026-11"), c.sujos())
+    }
+
+    @Test fun `peso e altura no formato do site`() {
+        val c = abrir(); c.anotarPeso(61.04); hora += 1000; c.anotarPeso(61.5); assertEquals(listOf(61.5), c.pesos.value.map { it.kg }); assertEquals("61.5", c.ler("2026-12")!!["corpo"]!!.jsonObject["2026-12-30"]!!.jsonObject["kg"].toString())
+        c.receber("2026-11", buildJsonObject { putJsonObject("corpo") { putJsonObject("2026-11-20") { put("d", "2026-11-20"); put("kg", 60); put("m", 5) }; putJsonObject("2026-11-21") { put("del", true); put("m", 9) } } }, "s1")
+        assertEquals(listOf(60.0, 61.5), c.pesos.value.map { it.kg })
+        c.anotarAltura(180); assertEquals(180, c.plano.value.altura); assertEquals(setOf("2026-12", "plano"), c.sujos()); assertEquals(3, c.plano.value.treinos.size)
+    }
+
     @Test fun `so marca como enviado o que nao mudou no meio`() {
         val c = abrir(); c.marcarComida("cafe"); val ida = c.ler("2026-12")!!; c.marcarComida("janta")
         c.enviado("2026-12", ida, "s1"); assertEquals(setOf("2026-12"), c.sujos()); c.enviado("2026-12", c.ler("2026-12")!!, "s2"); assertTrue(c.sujos().isEmpty()); assertEquals("s2", c.sha("2026-12"))

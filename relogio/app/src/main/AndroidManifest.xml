@@ -8,6 +8,9 @@
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <!-- lembretes de refeição na hora certa, e de volta depois de reiniciar -->
+    <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_HEALTH" />
     <!-- deixa o treino seguir com a tela apagada mesmo se você não autorizar os batimentos -->
     <uses-permission android:name="android.permission.HIGH_SAMPLING_RATE_SENSORS" />
@@ -38,5 +41,11 @@
         <service android:name=".TreinoService" android:exported="false" android:foregroundServiceType="health" />
         <!-- recebe a chave da nuvem pelo instalador do PC; só o próprio sistema ou o cabo de desenvolvedor conseguem chamar -->
         <receiver android:name=".ChaveReceiver" android:exported="true" android:permission="android.permission.DUMP" />
+        <receiver android:name=".LembreteReceiver" android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" /><action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+                <action android:name="android.intent.action.TIME_SET" /><action android:name="android.intent.action.TIMEZONE_CHANGED" />
+            </intent-filter>
+        </receiver>
     </application>
 </manifest>

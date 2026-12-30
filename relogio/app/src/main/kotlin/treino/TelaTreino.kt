@@ -27,7 +27,7 @@ import java.time.format.DateTimeFormatter
 /** Um número que dá para mudar na tela. passo: botões. fino: borda do relógio. */
 class Campo(val unid: String, val passo: Double, val fino: Double = passo, val min: Double = 0.0, val max: Double = 999.0)
 
-fun camposDe(ex: Exercicio): List<Campo> = when (ex.tipo) {
+fun camposDe(ex: Exercicio): List<Campo> = if (ex.porDist) emptyList() else when (ex.tipo) {
     "carga" -> listOf(Campo(if (ex.unid == "placa") "placas" else ex.unid, ex.passo), Campo("rep", 1.0, min = 1.0, max = 100.0))
     "corpo" -> listOf(Campo("rep", 1.0, min = 1.0, max = 200.0))
     "tempo" -> listOf(Campo("segundos", 5.0, min = 5.0, max = 900.0))
@@ -37,18 +37,18 @@ fun camposDe(ex: Exercicio): List<Campo> = when (ex.tipo) {
 /** O que está escrito para a próxima série, antes de tocar em Feito. Continua aqui quando a tela apaga. */
 class Rascunho(val campos: List<Campo>, iniciais: List<Double?>, foco: Int) {
     val v = mutableStateListOf(*iniciais.toTypedArray()); var foco by mutableIntStateOf(foco)
-    fun mudar(n: Int, fino: Boolean) { val c = campos[foco]; v[foco] = arred(((v[foco] ?: 0.0) + n * if (fino) c.fino else c.passo).coerceIn(c.min, c.max)) }
+    fun mudar(n: Int, fino: Boolean) { val c = campos.getOrNull(foco) ?: return; v[foco] = arred(((v[foco] ?: 0.0) + n * if (fino) c.fino else c.passo).coerceIn(c.min, c.max)) }
 }
 fun rascunhoDe(i: ItemVivo, sessoes: List<Sessao>, refazer: Serie?): Rascunho {
     val s = i.proxima(sessoes)
     return Rascunho(camposDe(i.ex), when (i.ex.tipo) {
         "carga" -> listOf(refazer?.kg ?: s.kg, refazer?.reps ?: s.reps); "corpo" -> listOf(refazer?.reps ?: s.reps); "tempo" -> listOf((s.seg ?: 30).toDouble())
-        else -> listOf(s.min) + (ritmo(refazer) ?: s.ritmo.orEmpty())
+        else -> if (i.ex.porDist) emptyList() else listOf(s.min) + (ritmo(refazer) ?: s.ritmo.orEmpty())
     }, if (i.ex.tipo == "carga" || i.ex.cardio) 1 else 0)
 }
 private fun Rascunho.valer(tipo: String, a: Andamento, t: Long) = when (tipo) {
     "carga" -> a.fazerSerie(v[0], v[1] ?: 1.0, t); "corpo" -> a.fazerSerie(null, v[0] ?: 1.0, t); "tempo" -> a.comecar((v[0] ?: 30.0).toInt(), null, t, preparo = 5)
-    else -> a.comecar(((v[0] ?: 10.0) * 60).toInt(), v.drop(1).map { it ?: 0.0 }, t)
+    else -> if (campos.isEmpty()) a.comecar(0, null, t) else a.comecar(((v[0] ?: 10.0) * 60).toInt(), v.drop(1).map { it ?: 0.0 }, t)
 }
 
 /** Tudo que a tela do treino pode pedir. */
@@ -71,9 +71,10 @@ fun TelaTreino(a: Andamento, sessoes: List<Sessao>, corpo: Corpo, medidas: Medid
             0 -> Controles(a, corpo, maos, corrigir)
             1 -> when {
                 i == null -> Meio(corpo.bpm, false, "Escolher", Cor.cartolina(a.cor), { maos.abrir(Tela.Outro) }) { Letra(a.nome, 22.dp, peso = 600); Letra("escolha o primeiro exercício", 15.dp, cor = Cor.apagada, linhas = 2) }
-                a.contagem != null -> Contando(a, i, a.contagem!!, corpo.bpm, agora, maos)
+                a.contagem != null -> Contando(a, i, a.contagem!!, sessoes, corpo.bpm, agora, maos)
                 a.descanso != null -> Pausa(a, a.descanso!!, sessoes, corpo.bpm, agora, maos, corrigir)
                 a.acabou -> Meio(corpo.bpm, false, "Terminar", Cor.cartolina(a.cor), maos.terminar) { AMao("tudo feito", 34.dp); Letra(plural(a.feitas, "série", "séries"), 16.dp, cor = Cor.apagada) }
+                i.ex.porDist -> Percurso(a, i, sessoes, corpo.bpm) { feito(rascunho!!, i) }
                 else -> Fazer(a, i, rascunho!!, sessoes, corpo.bpm, maos, feito)
             }
             else -> DoCorpo(a, corpo, medidas, fcMax, agora, maos)
@@ -83,7 +84,7 @@ fun TelaTreino(a: Andamento, sessoes: List<Sessao>, corpo: Corpo, medidas: Medid
 
 /** Página de miolo centralizado com o botão na borda de baixo. anel: tem o contorno de contagem, então a hora some. */
 @Composable
-private fun Meio(bpm: Int, anel: Boolean, botao: String, cor: Color, clique: () -> Unit, m: Modifier = Modifier, conteudo: @Composable ColumnScope.() -> Unit) = ScreenScaffold(timeText = { if (!anel) Topo(bpm) }) {
+fun Meio(bpm: Int, anel: Boolean, botao: String, cor: Color, clique: () -> Unit, m: Modifier = Modifier, conteudo: @Composable ColumnScope.() -> Unit) = ScreenScaffold(timeText = { if (!anel) Topo(bpm) }) {
     Box(m.fillMaxSize()) {
         Column(Modifier.fillMaxSize().padding(start = 2.dp, end = 2.dp, top = 24.dp, bottom = 60.dp), Arrangement.spacedBy(3.dp, Alignment.CenterVertically), Alignment.CenterHorizontally, conteudo)
         Principal(botao, cor, clique)
@@ -95,7 +96,7 @@ private fun Nome(i: ItemVivo) = Letra(i.ex.nome, 16.dp, Modifier.widthIn(max = 1
 
 /** Um número com a unidade embaixo. O que está marcado ganha o risco de caneta e responde à borda e aos botões. */
 @Composable
-private fun Numero(valor: String, unid: String, marcado: Boolean, tam: Float, clique: () -> Unit) = Column(
+fun Numero(valor: String, unid: String, marcado: Boolean, tam: Float, clique: () -> Unit) = Column(
     Modifier.clickable(remember { MutableInteractionSource() }, null, onClick = clique).semantics(true) { selected = marcado; contentDescription = "$valor $unid" }.padding(horizontal = 2.dp).width(IntrinsicSize.Max), horizontalAlignment = Alignment.CenterHorizontally,
 ) {
     Letra(valor, tam.dp, peso = 600, cor = if (marcado) Color.White else Cor.tinta)
@@ -111,11 +112,24 @@ private fun cabe(numeros: List<String>, max: Float, sinal: Int = 0): Float {
 }
 
 @Composable
-private fun LinhaDeNumeros(mudar: (Int) -> Unit, numeros: @Composable RowScope.() -> Unit) = Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
+fun LinhaDeNumeros(mudar: (Int) -> Unit, numeros: @Composable RowScope.() -> Unit) = Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
     Redondo("menos", "menos") { mudar(-1) }
     Row(horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically, content = numeros)
     Redondo("mais", "mais") { mudar(1) }
 }
+
+/** Antes de sair para o percurso de distância fixa: um toque ao sair, outro ao chegar. */
+@Composable
+private fun Percurso(a: Andamento, i: ItemVivo, sessoes: List<Sessao>, bpm: Int, sair: () -> Unit) {
+    val tato = LocalHapticFeedback.current; val feitas = remember(sessoes, i.ex) { temposDe(i, sessoes) }
+    Meio(bpm, false, "Saí", Cor.cartolina(a.cor), { tato.performHapticFeedback(HapticFeedbackType.Confirm); sair() }) {
+        Nome(i); Letra(kmTxt(i.ex.percurso), 38.dp, peso = 600)
+        if (feitas.isNotEmpty()) AMao("última ${relogio(feitas.first().toLong())}" + if (feitas.size < 2) "" else if (feitas.first() == feitas.min()) ", a melhor!" else ", melhor ${relogio(feitas.min().toLong())}", 19.dp)
+        i.plano.obs?.let { Letra(it, 14.dp, Modifier.widthIn(max = 160.dp), Cor.apagada, linhas = 2) }
+    }
+}
+/** Os tempos já feitos nesta mesma distância, do mais novo para o mais antigo. */
+private fun temposDe(i: ItemVivo, sessoes: List<Sessao>) = sessoes.flatMap { s -> s.itens.filter { it.ex == i.plano.ex && it.dist == i.ex.percurso } }.flatMap { it.series }.mapNotNull { it.seg }
 
 @Composable
 private fun Fazer(a: Andamento, i: ItemVivo, r: Rascunho, sessoes: List<Sessao>, bpm: Int, maos: Maos, feito: (Rascunho, ItemVivo) -> Unit) {
@@ -123,7 +137,9 @@ private fun Fazer(a: Andamento, i: ItemVivo, r: Rascunho, sessoes: List<Sessao>,
     val ult = remember(i.plano.ex, i.maq, sessoes) { ultimaVez(sessoes, i.plano.ex, i.maq, i.vez) }; val sobe = if (i.series.isEmpty()) podeSubir(i.plano, i.ex, ult) else null
     Meio(bpm, false, if (i.ex.cardio || i.ex.tipo == "tempo") "Começar" else "Feito", Cor.cartolina(a.cor), { tato.performHapticFeedback(HapticFeedbackType.Confirm); feito(r, i) }, Modifier.coroa { mudar(it, true) }) {
         Nome(i)
-        if (i.maq.isNotEmpty() && i.ex.maqs.size > 1) Letra(i.maq, 13.dp, Modifier.widthIn(max = 130.dp).clickable { maos.abrir(Tela.Maquinas) }, Cor.apagada)
+        val recado = i.plano.obs.takeIf { i.series.isEmpty() }
+        if (recado != null) Letra(recado, 13.dp, Modifier.widthIn(max = 156.dp), Cor.lapis, linhas = if (i.ex.cardio) 2 else 1)
+        else if (i.maq.isNotEmpty() && i.ex.maqs.size > 1) Letra(i.maq, 13.dp, Modifier.widthIn(max = 130.dp).clickable { maos.abrir(Tela.Maquinas) }, Cor.apagada)
         LinhaDeNumeros({ mudar(it, false) }) {
             val carga = i.ex.tipo == "carga"; val n = r.v.map { v -> v?.let { num(it) } ?: "–" }; val tam = cabe(n, 36f, if (carga) 10 else 0)
             r.campos.forEachIndexed { k, c ->
@@ -159,36 +175,40 @@ private fun Pausa(a: Andamento, d: Descanso, sessoes: List<Sessao>, bpm: Int, ag
 }
 
 @Composable
-private fun Contando(a: Andamento, i: ItemVivo, c: Contagem, bpm: Int, agora: Long, maos: Maos) {
+private fun Contando(a: Andamento, i: ItemVivo, c: Contagem, sessoes: List<Sessao>, bpm: Int, agora: Long, maos: Maos) {
+    val dist = i.ex.porDist; val antes = remember(sessoes, i.ex) { if (dist) temposDe(i, sessoes).firstOrNull() else null }
     val cor = Cor.cartolina(a.cor); val seg = c.seg(agora); val preparo = c.preparo(agora); val campos = remember(i.ex) { camposDe(i.ex) }
     var foco by remember { mutableIntStateOf(1) }; var confirmar by remember { mutableStateOf(false) }; val tato = LocalHapticFeedback.current
     fun mudar(n: Int, fino: Boolean) {
-        if (!i.ex.cardio) return; tato.performHapticFeedback(HapticFeedbackType.SegmentTick); val k = campos[foco]; val p = n * if (fino) k.fino else k.passo
+        if (!i.ex.cardio || dist) return; tato.performHapticFeedback(HapticFeedbackType.SegmentTick); val k = campos[foco]; val p = n * if (fino) k.fino else k.passo
         if (foco == 0) maos.mexer { b, _ -> b.mudarAlvo((b.contagem!!.alvo + n * 60).coerceAtLeast(60)) }
         else maos.mexer { b, t -> val r = b.contagem!!.trechos.last().drop(1).toMutableList(); r[foco - 1] = arred((r[foco - 1] + p).coerceIn(k.min, k.max)); b.mudarRitmo(r, t) }
     }
     val parar = { maos.mexer { b, t -> b.terminarContagem(if (b.pausado) b.pausadoEm!! else t) } }
-    Anel(if (c.alvo > 0) c.ms(agora) / (c.alvo * 1000f) else 0f, cor)
-    val tocar = { if (preparo > 0) maos.mexer { b, _ -> b.cancelarContagem() } else if (i.ex.cardio && seg in 30 until c.alvo) confirmar = true else parar() }
-    Meio(bpm, true, if (preparo > 0) "Cancelar" else "Parar", cor, tocar, Modifier.coroa { mudar(it, true) }) {
+    Anel(if (c.alvo > 0) c.ms(agora) / (c.alvo * 1000f) else if (antes != null) c.ms(agora) / (antes * 1000f) else 0f, cor) // no percurso, a volta inteira é o tempo da última vez
+    val tocar = { if (preparo > 0) maos.mexer { b, _ -> b.cancelarContagem() } else if (if (dist) seg in 5 until (antes ?: 200) * 6 / 10 else i.ex.cardio && seg in 30 until c.alvo) confirmar = true else parar() }
+    Meio(bpm, true, if (preparo > 0) "Cancelar" else if (dist) "Cheguei" else "Parar", cor, tocar, Modifier.coroa { mudar(it, true) }) {
         if (preparo > 0) { Letra(i.ex.nome, 16.dp, peso = 600); Letra("$preparo", 66.dp, peso = 700, cor = cor); Letra("prepare", 15.dp, cor = Cor.apagada) }
         else {
             if (bpm > 0) Letra("♥ $bpm", 16.dp, cor = Cor.lapis, peso = 600) else Letra(i.ex.nome, 15.dp, cor = Cor.apagada)
-            Letra(relogio(seg), if (i.ex.cardio) 40.dp else 58.dp, peso = 600)
-            if (!i.ex.cardio) Row(horizontalArrangement = Arrangement.spacedBy(9.dp), verticalAlignment = Alignment.CenterVertically) { Riscos(i.series.size, i.alvo); Letra("até ${relogio(c.alvo.toLong())}", 17.dp, cor = Cor.apagada) }
+            Letra(relogio(seg), if (i.ex.cardio && !dist) 40.dp else 58.dp, peso = 600)
+            if (dist) Letra(if (antes != null) "última vez: ${relogio(antes.toLong())}" else kmTxt(i.ex.percurso), 17.dp, cor = Cor.apagada)
+            else if (!i.ex.cardio) Row(horizontalArrangement = Arrangement.spacedBy(9.dp), verticalAlignment = Alignment.CenterVertically) { Riscos(i.series.size, i.alvo); Letra("até ${relogio(c.alvo.toLong())}", 17.dp, cor = Cor.apagada) }
             else LinhaDeNumeros({ mudar(it, false) }) {
                 val n = listOf(num(c.alvo / 60.0)) + c.trechos.last().drop(1).map { num(it) }; val tam = cabe(n, 26f)
                 n.forEachIndexed { k, v -> Numero(v, campos[k].unid, foco == k, tam) { foco = k } }
             }
         }
     }
-    Pergunta(confirmar, "Parar em ${relogio(seg)}?", "faltam ${relogio(maxOf(0, c.alvo - seg))}", "Parar aqui", cor, { confirmar = false; parar() }) { confirmar = false }
+    if (dist) Pergunta(confirmar, "Já chegou?", "são só ${relogio(seg)} de corrida", "Cheguei", cor, { confirmar = false; parar() }) { confirmar = false }
+    else Pergunta(confirmar, "Parar em ${relogio(seg)}?", "faltam ${relogio(maxOf(0, c.alvo - seg))}", "Parar aqui", cor, { confirmar = false; parar() }) { confirmar = false }
 }
 
 @Composable
 private fun Controles(a: Andamento, corpo: Corpo, maos: Maos, corrigir: () -> Unit) = Lista(topo = { Topo(corpo.bpm) }) {
     val i = a.item
     item { Titulo(a.nome) }
+    i?.plano?.obs?.let { item { Recado(it, Cor.lapis) } }
     item { if (a.pausado) Opcao("Continuar", "treino em pausa", "seguir", Cor.cartolina(a.cor), clique = maos.retomar) else Opcao("Pausar", null, "pausa", clique = maos.pausar) }
     item { Opcao("Exercícios", "${a.itens.count { it.feito }} de ${a.itens.size} prontos", "lista") { maos.abrir(Tela.Exercicios) } }
     if (i != null && i.ex.maqs.size > 1) item { Opcao("Máquina", i.maq, "troca") { maos.abrir(Tela.Maquinas) } }
@@ -236,7 +256,7 @@ private fun Apagada(a: Andamento, agora: Long) = Column(Modifier.fillMaxSize().b
     Letra(i?.ex?.nome ?: a.nome, 17.dp, cor = Cor.apagada, linhas = 2)
     if (a.pausado) Letra("em pausa", 16.dp, cor = Cor.apagada)
     else if (d != null) Letra("pausa até " + Instant.ofEpochMilli(d.fim).atZone(ZoneId.systemDefault()).format(DateTimeFormatter.ofPattern("HH:mm:ss")), 16.dp, cor = Cor.apagada)
-    else if (c != null) { if (c.alvo > 0) Letra("até " + horaDe(agora + c.alvo * 1000L - c.ms(agora)), 16.dp, cor = Cor.apagada) }
+    else if (c != null) { if (c.alvo > 0) Letra("até " + horaDe(agora + c.alvo * 1000L - c.ms(agora)), 16.dp, cor = Cor.apagada) else if (c.desde != null) Letra("saiu às " + horaDe(c.desde!! - c.acum), 16.dp, cor = Cor.apagada) }
     else if (i != null && !i.ex.cardio) Letra("série ${minOf(i.series.size + 1, i.alvo)} de ${i.alvo}", 16.dp, cor = Cor.apagada)
 }
 

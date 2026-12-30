@@ -12,9 +12,10 @@ fun diaDe(ms: Long, fuso: ZoneId = ZoneId.systemDefault()): String = Instant.ofE
 fun mesDe(dia: String) = dia.take(7)
 fun mesesAte(dia: String, quantos: Int): List<String> { val d = LocalDate.parse(dia).withDayOfMonth(1); return (0 until quantos).map { d.minusMonths(it.toLong()).toString().take(7) } }
 
-fun proximoTreino(plano: Plano, sessoes: List<Sessao>): Pair<String, Treino>? {
-    val t = plano.treinos; if (t.isEmpty()) return null
-    val ult = sessoes.filter { s -> s.vale && t.any { it.first == s.treino } }.maxByOrNull { it.ini } ?: return t[0]
+/** O próximo da fila entre os treinos que valem no dia. Quando a fase recomeça a fila, o que veio antes dela não conta. */
+fun proximoTreino(plano: Plano, sessoes: List<Sessao>, dia: String? = null): Pair<String, Treino>? {
+    val t = if (dia == null) plano.treinos else plano.treinosEm(dia); if (t.isEmpty()) return null; val zera = dia?.let(plano::zeraEm).orEmpty()
+    val ult = sessoes.filter { s -> s.vale && s.dia >= zera && t.any { it.first == s.treino } }.maxByOrNull { it.ini } ?: return t[0]
     return t[(t.indexOfFirst { it.first == ult.treino } + 1) % t.size]
 }
 
@@ -44,7 +45,7 @@ fun sugestao(item: ItemPlano, ex: Exercicio, ult: Ultima?, i: Int = 0): Sugestao
         "carga" -> Sugestao(kg = if (u != null) u.kg else item.kg, reps = if (u != null) u.reps else item.repsMin)
         "corpo" -> Sugestao(reps = if (u != null) u.reps else item.repsMin)
         "tempo" -> Sugestao(seg = item.seg ?: 30)
-        else -> Sugestao(min = item.min ?: 10.0, ritmo = ritmo(ult?.series?.lastOrNull()) ?: if (ex.porNivel) listOf(item.nivel ?: 5.0) else listOf(item.vel ?: 6.0, item.inc ?: 0.0))
+        else -> if (ex.porDist) Sugestao() else Sugestao(min = item.min ?: 10.0, ritmo = ritmo(ult?.series?.lastOrNull()) ?: if (ex.porNivel) listOf(item.nivel ?: 5.0) else listOf(item.vel ?: 6.0, item.inc ?: 0.0))
     }
 }
 
@@ -67,10 +68,13 @@ fun resumo(s: Sessao): Resumo {
     return Resumo(maxOf(0, ((s.fim - s.ini) / 60000.0 - (s.pausa ?: 0) / 60.0).roundToInt()), series, volume.roundToInt(), (cardio / 60.0).roundToInt(), arred(km))
 }
 
+/** Tipo só destas contas: cardio com distância fixa. */
+const val PERCURSO = "percurso"
 private fun marca(tipo: String, s: Serie): Pair<Double, Double> = when (tipo) {
     "carga" -> (s.kg ?: 0.0) to (s.reps ?: 0.0)
     "corpo" -> (s.reps ?: 0.0) to 0.0
     "tempo" -> (s.seg ?: 0).toDouble() to 0.0
+    PERCURSO -> -(s.seg ?: 1_000_000_000).toDouble() to 0.0 // a mesma distância em menos tempo
     else -> (s.km ?: 0.0) to 0.0
 }
 private val porMarca = compareBy<Pair<Double, Double>>({ it.first }, { it.second })
@@ -81,11 +85,22 @@ class Recorde(val item: ItemFeito, val serie: Serie, val antes: Serie)
 /** Marcas que passaram tudo que veio antes. A primeira vez de um exercício não conta, nem cardio com menos de 1 km: é aquecimento. */
 fun recordes(sessoes: List<Sessao>, sessao: Sessao): List<Recorde> {
     val antes = sessoes.filter { it.vale && it.ini < sessao.ini }
-    fun doMesmo(s: Sessao, i: ItemFeito) = s.itens.filter { it.ex == i.ex && (it.maq ?: "") == (i.maq ?: "") }.flatMap { it.series }
+    fun doMesmo(s: Sessao, i: ItemFeito) = s.itens.filter { it.ex == i.ex && (it.maq ?: "") == (i.maq ?: "") && (it.dist ?: 0.0) == (i.dist ?: 0.0) }.flatMap { it.series }
     return sessao.itens.filter { it.series.isNotEmpty() }.distinctBy { it.ex + "|" + (it.maq ?: "") }.mapNotNull { i ->
-        val velho = melhorSerie(i.tipo, antes.flatMap { doMesmo(it, i) }); val novo = melhorSerie(i.tipo, doMesmo(sessao, i))
-        if (velho != null && novo != null && (i.tipo != "cardio" || (novo.km ?: 0.0) >= 1) && porMarca.compare(marca(i.tipo, novo), marca(i.tipo, velho)) > 0) Recorde(i, novo, velho) else null
+        val tipo = if (i.dist != null) PERCURSO else i.tipo
+        val velho = melhorSerie(tipo, antes.flatMap { doMesmo(it, i) }); val novo = melhorSerie(tipo, doMesmo(sessao, i))
+        if (velho != null && novo != null && (tipo != "cardio" || (novo.km ?: 0.0) >= 1) && porMarca.compare(marca(tipo, novo), marca(tipo, velho)) > 0) Recorde(i, novo, velho) else null
     }
+}
+
+fun imc(kg: Double?, cm: Int?): Double? = if (kg == null || kg <= 0 || cm == null || cm <= 0) null else arred(kg / (cm / 100.0 * (cm / 100.0)), 1)
+fun faixaImc(v: Double) = if (v < 18.5) "abaixo do peso" else if (v < 25) "na faixa comum" else if (v < 30) "acima do peso" else "bem acima do peso"
+
+/** O próximo lembrete de refeição depois de agora: a hora e quais refeições. */
+fun proximoLembrete(plano: Plano, agora: Long, fuso: ZoneId = ZoneId.systemDefault()): Pair<Long, List<String>>? {
+    val hoje = Instant.ofEpochMilli(agora).atZone(fuso).toLocalDate()
+    return (0L..1L).flatMap { d -> plano.lembretes.map { (id, min) -> hoje.plusDays(d).atTime(min / 60, min % 60).atZone(fuso).toInstant().toEpochMilli() to id } }
+        .filter { it.first > agora }.groupBy({ it.first }, { it.second }).minByOrNull { it.key }?.toPair()
 }
 
 /** 0 = abaixo da zona leve (ou sem saber o máximo), 5 = máxima. */
@@ -95,6 +110,8 @@ val ZONAS = listOf("repouso", "leve", "queima", "ritmo", "forte", "máxima")
 /* ---------- escrever números do jeito daqui ---------- */
 fun num(v: Double, casas: Int = 2): String { val a = arred(v, casas); return if (a % 1.0 == 0.0) a.toLong().toString() else a.toString().replace('.', ',') }
 fun relogio(seg: Long): String { val s = maxOf(0, seg); val h = s / 3600; val m = s / 60 % 60; val r = (s % 60).toString().padStart(2, '0'); return if (h > 0) "$h:${m.toString().padStart(2, '0')}:$r" else "$m:$r" }
+fun kmTxt(km: Double) = if (km < 1) "${(km * 1000).roundToInt()} m" else "${num(km)} km"
+fun ritmoTxt(s: Serie) = if ((s.km ?: 0.0) > 0 && (s.seg ?: 0) > 0) "${relogio((s.seg!! / s.km!!).roundToInt().toLong())} por km" else ""
 fun pesoTxt(kg: Double?, unid: String?) = if (kg == null) "?" else if (unid == "placa") "${num(kg)} pl" else "${num(kg)} kg"
 fun serieTxt(tipo: String, s: Serie, unid: String?): String = when (tipo) {
     "carga" -> "${pesoTxt(s.kg, unid)} × ${s.reps?.let { num(it) } ?: "?"}"

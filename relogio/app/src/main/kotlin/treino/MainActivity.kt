@@ -2,6 +2,7 @@ package io.github.vivicius.treino
 
 import android.Manifest
 import android.app.RemoteInput
+import android.content.Intent
 import android.os.Bundle
 import android.view.inputmethod.EditorInfo
 import androidx.activity.ComponentActivity
@@ -9,6 +10,7 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts.RequestMultiplePermissions
+import androidx.activity.result.contract.ActivityResultContracts.RequestPermission
 import androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult
 import androidx.compose.runtime.*
 import androidx.compose.ui.platform.LocalContext
@@ -30,8 +32,13 @@ class MainActivity : ComponentActivity() {
             override fun onExitAmbient() { apagada = false }
             override fun onUpdateAmbient() { minuto++ }
         }))
-        setContent { Tema { Raiz(app, apagada, minuto) } }
+        if (savedInstanceState == null) verPedido(intent)
+        setContent { Tema { Raiz(app, apagada, minuto, pedido) { pedido = null } } }
     }
+    /** Tocou no lembrete: abre direto na comida. */
+    private var pedido by mutableStateOf<Tela?>(null)
+    private fun verPedido(i: Intent?) { if (i?.getStringExtra(Lembretes.ABRIR) == "comida") pedido = Tela.Comer }
+    override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); verPedido(intent) }
     private var apagada by mutableStateOf(false)
     private var minuto by mutableIntStateOf(0) // com a tela em descanso o sistema só deixa redesenhar uma vez por minuto
     override fun onResume() { super.onResume(); app.aoAbrir() }
@@ -49,13 +56,20 @@ fun ditado(titulo: String, aoOuvir: (String) -> Unit): () -> Unit {
 }
 
 @Composable
-fun Raiz(app: App, ambiente: Boolean, minuto: Int = 0) {
+fun Raiz(app: App, ambiente: Boolean, minuto: Int = 0, pedido: Tela? = null, atendido: () -> Unit = {}) {
     val c = app.central; val treinador = app.treinador; val escopo = rememberCoroutineScope(); val ctx = LocalContext.current
-    val plano by c.plano.collectAsStateWithLifecycle(); val sessoes by c.sessoes.collectAsStateWithLifecycle(); val comida by c.comida.collectAsStateWithLifecycle()
+    val plano by c.plano.collectAsStateWithLifecycle(); val sessoes by c.sessoes.collectAsStateWithLifecycle(); val comida by c.comida.collectAsStateWithLifecycle(); val pesos by c.pesos.collectAsStateWithLifecycle()
     val andamento by c.andamento.collectAsStateWithLifecycle(); val envio by c.envio.collectAsStateWithLifecycle(); val corpo by treinador.corpo.collectAsStateWithLifecycle()
     val pilha = remember { mutableStateListOf<Tela>(Tela.Inicio).also { if (c.andamento.value != null) it += Tela.Treinar } }
     fun abrir(t: Tela) { if (pilha.last() != t) pilha += t }
     fun fechar() { if (pilha.size > 1) pilha.removeAt(pilha.lastIndex) }
+
+    LaunchedEffect(pedido) { if (pedido != null) { abrir(pedido); atendido() } }
+
+    /* os lembretes de refeição precisam de autorização para avisar: pede ao abrir, só se houver algum ligado */
+    val temLembrete = plano.lembretes.isNotEmpty(); var podeAvisar by remember { mutableStateOf(ctx.pode(Manifest.permission.POST_NOTIFICATIONS)) }
+    val pedirAviso = rememberLauncherForActivityResult(RequestPermission()) { podeAvisar = it }
+    LaunchedEffect(temLembrete) { if (temLembrete && !podeAvisar) pedirAviso.launch(Manifest.permission.POST_NOTIFICATIONS) }
 
     /* começar: pede a autorização dos sensores uma vez e avisa se outro app já está medindo */
     var esperando by remember { mutableStateOf<((Boolean) -> Unit)?>(null) }; var conflito by remember { mutableStateOf<((Boolean) -> Unit)?>(null) }; var acabar by remember { mutableStateOf(false) }
@@ -78,10 +92,13 @@ fun Raiz(app: App, ambiente: Boolean, minuto: Int = 0) {
     val maos = Maos(c::mexer, treinador::pausar, treinador::retomar, { acabar = true }, ::abrir, comentar, treinador::medirDeNovo)
 
     @Composable fun mostrar(t: Tela) { when (t) {
-        Tela.Inicio -> TelaInicio(plano, sessoes, comida, a, envio, c.hoje(), agora, c.soCardio?.value?.nome, { id -> querer { m -> c.comecar(id, m) } }, { querer { m -> c.comecarCardio(m) } }, ::abrir)
+        Tela.Inicio -> TelaInicio(plano, sessoes, comida, pesos.lastOrNull(), a, envio, c.hoje(), agora, c.soCardio?.value?.nome, { id -> querer { m -> c.comecar(id, m) } }, { querer { m -> c.comecarCardio(m) } }, ::abrir)
         Tela.Treinar -> a?.let { TelaTreino(it, sessoes, corpo, c.medidas(), plano.fcMaxima(LocalDate.now().year), agora, ambiente, maos) }
-        Tela.Comer -> TelaComida(plano, comida, c.hoje(), c::marcarComida)
-        Tela.Guardar -> TelaNuvem(envio, app::sincronizar, escreverChave)
+        Tela.Comer -> TelaComida(plano, comida, c.hoje(), podeAvisar, { pedirAviso.launch(Manifest.permission.POST_NOTIFICATIONS) }) { c.marcarComida(it) }
+        Tela.Corpo -> TelaCorpo(pesos.lastOrNull(), plano.altura, c.hoje(), ::abrir)
+        Tela.Peso -> TelaAcertar("Peso", Campo("kg", .5, .1, 25.0, 300.0), pesos.lastOrNull()?.kg ?: 60.0) { c.anotarPeso(it); fechar() }
+        Tela.Altura -> TelaAcertar("Altura", Campo("cm", 1.0, 1.0, 100.0, 230.0), (plano.altura ?: 170).toDouble()) { c.anotarAltura(it.toInt()); fechar() }
+        Tela.Guardar -> TelaNuvem(envio, { app.sincronizar() }, escreverChave)
         Tela.Exercicios -> a?.let { x -> TelaExercicios(x, { k -> c.mexer { b, _ -> b.ir(k).copy(descanso = b.descanso) }; fechar() }) { abrir(Tela.Outro) } }
         Tela.Outro -> TelaOutro(plano) { id -> c.mexer { b, _ -> b.incluir(id, plano, sessoes) }; while (pilha.last() == Tela.Outro || pilha.last() == Tela.Exercicios) fechar() }
         Tela.Maquinas -> a?.item?.let { i -> TelaMaquinas(i) { m -> c.mexer { b, _ -> b.maquina(m) }; fechar() } }

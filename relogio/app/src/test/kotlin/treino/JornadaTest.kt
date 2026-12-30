@@ -12,6 +12,8 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.work.Configuration
 import androidx.work.WorkManager
 import com.github.takahirom.roborazzi.captureRoboImage
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.jsonObject
 import org.junit.Assert.*
 import org.junit.Rule
 import org.junit.Test
@@ -97,6 +99,38 @@ class JornadaTest {
         System.getenv("NUVEM_FALSA")?.let { base -> // com a nuvem de mentira ligada, manda e confere
             app.central.marcarComida("almoco"); assertTrue(app.central.sincronizarJa(Nuvem("chave-de-teste", base))); assertFalse(app.central.envio.value.falta)
         }
+    }
+
+    /** O plano que viria do site, com o que o de fábrica não tem. */
+    private fun doSite(m: Long, mexe: JsonObject.() -> JsonObject) { val p = app.central.plano.value.bruto; app.central.receber("plano", p.mexe(), "s$m"); assentar() }
+    private fun J2(s: String) = J.parseToJsonElement(s).jsonObject
+
+    @Test fun `corrida de distancia fixa com dois toques`() {
+        doSite(1) { com("exercicios", "corrida", J2("""{"nome":"Corrida até o parque","grupo":"cardio","tipo":"cardio","campos":["dist"],"km":1.2,"m":5}""")).com("treinos", "A", J2("""{"nome":"Treino A","sub":"Peito","ordem":1,"itens":[{"ex":"corrida","obs":"vá leve"},{"ex":"supino-reto","series":3,"reps":[8,12],"desc":90}],"m":5}""")) }
+        tocar("Treino A"); assertTrue(ve("1,2 km") && ve("vá leve")); tocar("Saí"); assertEquals(0, a.contagem!!.alvo); passar(60); assertTrue(ve("1:0"))
+        tocar("Cheguei"); assertTrue("cedo demais: confirma", ve("Já chegou?")); tocar("Voltar", rola = true); assertNotNull(a.contagem); passar(360); tocar("Cheguei")
+        val s = a.itens[0].series.single(); assertEquals(1.2, s.km!!, 0.0); assertTrue("${s.seg}", s.seg!! in 415..435); assertTrue(ve("Supino reto")); assertNull(a.descanso)
+    }
+
+    @Test fun `peso e altura sem digitar nada`() {
+        tocar("Peso", rola = true); tocar("Anotar o peso", rola = true); botao("mais", 3); tocar("Guardar"); assertEquals(61.5, app.central.pesos.value.single().kg, 0.0)
+        tocar("Anotar a altura", rola = true); botao("mais", 10); tocar("Guardar"); assertEquals(180, app.central.plano.value.altura); rolarAte("1,80 m"); assertTrue(ve("1,80 m")); assertTrue(ve("IMC 19, na faixa comum")); foto("7-corpo")
+    }
+
+    @Test fun `lembrete avisa, marca pelo botao e nao insiste`() {
+        val nm = app.getSystemService(android.app.NotificationManager::class.java); val alarmes = shadowOf(app.getSystemService(android.app.AlarmManager::class.java))
+        assertNull("sem lembrete no plano, sem alarme", alarmes.peekNextScheduledAlarm())
+        val h = java.time.Instant.ofEpochMilli(app.hora()).atZone(java.time.ZoneId.systemDefault()).plusMinutes(10); val hh = "%02d:%02d".format(h.hour, h.minute)
+        doSite(1) { com("refeicoes", "tarde", J2("""{"nome":"Lanche da tarde","combinado":"uma fruta","ordem":3,"aviso":"$hh","m":5}""")).com("refeicoes", "cafe", J2("""{"nome":"Café da manhã","ordem":1,"aviso":"$hh","m":5}""")) }
+        val alarme = alarmes.peekNextScheduledAlarm()!!; assertTrue("daqui a 9 ou 10 min", alarme.triggerAtMs - app.hora() in 8 * 60_000L..10 * 60_000L)
+        val toque = android.content.Intent(shadowOf(alarme.operation).savedIntent) // cópia: ao tocar, o alarme é trocado pelo de amanhã
+        app.central.marcarComida("cafe"); val dia = app.central.hoje(); passar(600)
+        LembreteReceiver().onReceive(app, toque); assentar()
+        val n = nm.activeNotifications.single(); assertEquals("Lanche da tarde", n.notification.extras.getString("android.title")); assertEquals("só a que falta", "tarde", n.tag)
+        assertTrue("armou o de amanhã", alarmes.peekNextScheduledAlarm()!!.triggerAtMs - app.hora() > 23 * 3600_000L)
+        LembreteReceiver().onReceive(app, shadowOf(n.notification.actions.single().actionIntent).savedIntent); assentar(); assertTrue(app.central.comeu("tarde", dia)); assertTrue("o aviso some", nm.activeNotifications.isEmpty())
+        LembreteReceiver().onReceive(app, toque); assentar(); assertTrue("já marcada: não insiste", nm.activeNotifications.isEmpty())
+        doSite(2) { com("refeicoes", "tarde", J2("""{"nome":"Lanche da tarde","ordem":3,"m":9}""")).com("refeicoes", "cafe", J2("""{"nome":"Café da manhã","ordem":1,"m":9}""")) }; assertNull("desligou no site", alarmes.peekNextScheduledAlarm())
     }
 
     @Test fun `toques rapidos no mais contam todos`() {

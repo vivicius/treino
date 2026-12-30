@@ -61,6 +61,7 @@ export const EXERCICIOS = {
   'abdominal-maquina': carga('Abdominal na máquina', 'abdômen', 5),
   'elevacao-joelhos': corpo('Elevação de joelhos', 'abdômen'),
 
+  'corrida': { ...cardio('Corrida na rua', ['dist']), km: 1 }, // percurso fixo: só o tempo muda
   'esteira': cardio('Esteira', ['vel', 'inc']),
   'bicicleta': cardio('Bicicleta', ['nivel']),
   'eliptico': cardio('Elíptico', ['nivel']),

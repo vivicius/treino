@@ -6,6 +6,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 /** Os mesmos casos do site (testes/casos). Se um lado mudar de regra, o outro reclama. */
 class ContasTest {
@@ -64,9 +65,36 @@ class ContasTest {
 
     @Test fun `semente do relogio e igual a do site e abre inteira`() {
         val p = Plano(J.parseToJsonElement(File(System.getProperty("semente")).readText()).jsonObject)
-        assertEquals(listOf("A", "B", "C"), p.treinos.map { it.first }); assertEquals(4, p.refeicoes.size); assertEquals(3, p.meta)
+        assertEquals(listOf("A", "B", "C"), p.treinos.map { it.first }); assertEquals(4, p.refeicoes.size); assertEquals(3, p.metaEm("2027-01-01"))
         assertEquals((p.bruto["exercicios"] as JsonObject).size, p.exercicios.size)
         for ((_, tr) in p.treinos) for (i in tr.itens) assertNotNull(p.exercicios[i.ex])
+    }
+
+    /* o que muda sozinho com a data: os mesmos casos do site, em datas.json */
+    private val d = ler("datas.json").jsonObject; private val datado = Plano(d["plano"]!!.jsonObject)
+    private fun JsonObject.lista(k: String) = this[k]!!.jsonArray.map { it.jsonObject }
+
+    @Test fun `metas, treinos e exercicios de cada dia`() {
+        for ((dia, meta) in d["metas"]!!.jsonObject) assertEquals(meta.jsonPrimitive.int, datado.metaEm(dia), dia)
+        val s = d["sessoes"]!!.jsonArray.map { J.decodeFromJsonElement(Sessao.serializer(), it) }
+        for (c in d.lista("proximo")) assertEquals(c.txt("da"), proximoTreino(datado, s.take(c.n("sessoes")!!.toInt()), c.txt("dia"))?.first, "$c")
+        for (c in d.lista("itens")) assertEquals(c["da"]!!.jsonArray.map { it.jsonArray[0].jsonPrimitive.content to it.jsonArray[1].jsonPrimitive.intOrNull }, datado.treinosEm(c.txt("dia")!!).first { it.first == c.txt("treino") }.second.itens.map { it.ex to it.series }, "$c")
+    }
+    @Test fun `percurso, a marca e o menor tempo`() {
+        val p = d["percurso"]!!.jsonObject; val antes = p["antes"]!!.jsonArray.map { J.decodeFromJsonElement(Sessao.serializer(), it) }
+        for (c in p.lista("casos")) assertEquals(c.n("antes")?.toInt(), recordes(antes, Sessao(ini = 9, itens = listOf(ItemFeito("ida", "Ida", "cardio", dist = c.n("dist"), series = listOf(Serie(seg = c.n("seg")!!.toInt(), km = c.n("dist"))))))).firstOrNull()?.antes?.seg, c.txt("nome"))
+        assertEquals("1,2 km", kmTxt(1.2)); assertEquals("400 m", kmTxt(.4)); assertEquals("7:30 por km", ritmoTxt(Serie(seg = 360, km = .8)))
+    }
+    @Test fun `imc e pesos`() {
+        val c = d["corpo"]!!.jsonObject; for (x in c["imc"]!!.jsonArray.map { it.jsonArray }) assertEquals(x[2].jsonPrimitive.doubleOrNull, imc(x[0].jsonPrimitive.doubleOrNull, x[1].jsonPrimitive.intOrNull), "$x")
+        assertEquals(c["ordem"]!!.jsonArray.map { it.jsonPrimitive.double }, pesosDe(listOf(buildJsonObject { put("corpo", c["pesos"]!!) })).map { it.kg })
+    }
+    @Test fun `hora dos lembretes`() {
+        val l = d["lembretes"]!!.jsonObject; val p = Plano(buildJsonObject { put("refeicoes", l["refeicoes"]!!) }); val z = java.time.ZoneId.of("-04:00")
+        assertEquals(l["da"]!!.jsonArray.map { it.jsonArray[0].jsonPrimitive.content to it.jsonArray[1].jsonPrimitive.int }, p.lembretes)
+        fun em(t: String) = java.time.LocalDateTime.parse(t).atZone(z).toInstant().toEpochMilli()
+        assertEquals(em("2027-03-02T08:00") to listOf("cafe"), proximoLembrete(p, em("2027-03-02T07:59"), z)); assertEquals(em("2027-03-02T16:30") to listOf("tarde"), proximoLembrete(p, em("2027-03-02T08:00"), z))
+        assertEquals(em("2027-03-03T08:00") to listOf("cafe"), proximoLembrete(p, em("2027-03-02T20:00"), z)); assertNull(proximoLembrete(plano, 0, z)); assertTrue(Plano(J.parseToJsonElement("""{"refeicoes":{"a":{"nome":"A","aviso":"25:00"},"b":{"nome":"B","aviso":""}}}""").jsonObject).lembretes.isEmpty())
     }
 
     @Test fun `batimento maximo e zonas`() {

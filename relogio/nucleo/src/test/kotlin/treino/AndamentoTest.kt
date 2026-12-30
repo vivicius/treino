@@ -61,6 +61,23 @@ class AndamentoTest {
         assertTrue("nota" !in j); assertEquals(s, J.decodeFromJsonElement(Sessao.serializer(), j))
     }
 
+    @Test fun `corrida de distancia fixa, da saida a chegada`() {
+        val p = Plano(J.parseToJsonElement("""{"exercicios":{"ida":{"nome":"Ida","tipo":"cardio","campos":["dist"],"km":1.2},"supino":{"nome":"Supino","tipo":"carga"}},"treinos":{"A":{"nome":"A","itens":[{"ex":"ida"},{"ex":"supino","series":2,"desc":90}]}}}""").jsonObject)
+        var a = Andamento.novo("A", p.treinos[0].second, p, emptyList(), t0).comecar(0, null, t0 + 10 * seg)
+        assertNull(a.proximoToque(t0 + 11 * seg), "correndo não vibra"); assertTrue(!a.esquecido(t0 + 3600 * seg)); assertTrue(a.esquecido(t0 + 7300 * seg))
+        assertTrue(!a.terminar(a.ultimaCoisa(), null, null, fuso).vale, "corrida esquecida aberta não vira tempo de duas horas")
+        a = a.pausar(t0 + 100 * seg).retomar(t0 + 130 * seg).terminarContagem(t0 + 550 * seg) // parou 30 s no sinal
+        assertEquals(Serie(seg = 510, km = 1.2, t = t0 + 550 * seg), a.itens[0].series.single()); assertEquals(1, a.atual); assertNull(a.descanso)
+        assertEquals(listOf(1.2, null), a.fazerSerie(20.0, 10.0, t0 + 600 * seg).terminar(t0 + 700 * seg, null, null, fuso).itens.map { it.dist })
+    }
+
+    @Test fun `mudou a pausa, as proximas series do exercicio acompanham`() {
+        var a = novo().ir(1).fazerSerie(40.0, 10.0, t0).mexerDescanso(15, t0 + 5 * seg).mexerDescanso(15, t0 + 6 * seg)
+        assertEquals(t0 + 120 * seg, a.descanso!!.fim); assertEquals(120, a.itens[1].plano.desc); assertEquals(60, a.itens[2].plano.desc, "os outros exercícios não mudam")
+        a = a.ir(2).mexerDescanso(-15, t0 + 7 * seg); assertEquals(105, a.itens[1].plano.desc, "a pausa é do exercício que acabou de fazer")
+        a = a.mexerDescanso(-600, t0 + 8 * seg); assertNull(a.descanso); assertEquals(105, a.itens[1].plano.desc, "zerar é pular só esta")
+    }
+
     @Test fun `corrigir a ultima serie`() {
         val a = novo().ir(1).fazerSerie(40.0, 10.0, t0).pularDescanso(t0 + 50 * seg).fazerSerie(40.0, 9.0, t0 + 60 * seg)
         assertEquals(2, a.atual)

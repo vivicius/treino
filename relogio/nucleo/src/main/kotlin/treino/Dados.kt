@@ -25,9 +25,12 @@ typealias Num = @Serializable(with = NumeroLimpo::class) Double
 @Serializable
 data class Exercicio(
     val nome: String, val grupo: String = "", val tipo: String = "carga", val unid: String = "kg", val passo: Num = 2.5,
-    val maqs: List<String> = emptyList(), val campos: List<String> = emptyList(), val m: Long = 0, val del: Boolean = false,
+    val maqs: List<String> = emptyList(), val campos: List<String> = emptyList(), val km: Num? = null, val m: Long = 0, val del: Boolean = false,
 ) {
     val cardio get() = tipo == "cardio"
+    /** Percurso de distância fixa: só o tempo muda. */
+    val porDist get() = cardio && campos.firstOrNull() == "dist"
+    val percurso get() = km ?: 1.0
     val porNivel get() = campos.firstOrNull() == "nivel"
 }
 
@@ -35,6 +38,7 @@ data class Exercicio(
 data class ItemPlano(
     val ex: String, val series: Int? = null, val reps: JsonElement? = null, val desc: Int? = null, val seg: Int? = null,
     val kg: Num? = null, val min: Num? = null, val vel: Num? = null, val inc: Num? = null, val nivel: Num? = null, val obs: String? = null,
+    val de: String? = null, val ate: String? = null,
 ) {
     private val faixa get() = when (val r = reps) {
         is JsonArray -> r.mapNotNull { it.jsonPrimitive.doubleOrNull }
@@ -48,14 +52,21 @@ data class ItemPlano(
 @Serializable
 data class Treino(
     val nome: String, val sub: String = "", val cor: String = "amarela", val ordem: Num = 99.0,
-    val itens: List<ItemPlano> = emptyList(), val m: Long = 0, val del: Boolean = false,
+    val itens: List<ItemPlano> = emptyList(), val de: String? = null, val ate: String? = null, val m: Long = 0, val del: Boolean = false,
 )
 
 @Serializable
-data class Refeicao(val nome: String, val combinado: String = "", val ordem: Num = 99.0, val m: Long = 0, val del: Boolean = false)
+data class Refeicao(val nome: String, val combinado: String = "", val ordem: Num = 99.0, val aviso: String? = null, val m: Long = 0, val del: Boolean = false)
 
 @Serializable
 data class Comida(val d: String, val r: String, val ok: Boolean, val nota: String? = null, val m: Long, val del: Boolean = false)
+
+/** Um trecho do plano: a meta da semana, o máximo de séries e se os treinos recomeçam do primeiro. Vale a última que já começou. */
+@Serializable
+data class Fase(val de: String, val meta: Int? = null, val series: Int? = null, val zera: Boolean = false)
+
+@Serializable
+data class PesoDoDia(val d: String, val kg: Num, val m: Long = 0, val del: Boolean = false)
 
 @Serializable
 data class Serie(
@@ -66,7 +77,7 @@ data class Serie(
 @Serializable
 data class ItemFeito(
     val ex: String, val nome: String = "", val tipo: String = "carga", val unid: String? = null, val maq: String? = null,
-    val series: List<Serie> = emptyList(), val esf: Int? = null, val nota: String? = null,
+    val series: List<Serie> = emptyList(), val esf: Int? = null, val nota: String? = null, val dist: Num? = null,
 )
 
 @Serializable
@@ -88,8 +99,22 @@ class Plano(val bruto: JsonObject) {
         .map { (id, t) -> id to t.copy(itens = t.itens.filter { it.ex in exercicios }) }.sortedWith(compareBy({ it.second.ordem }, { it.first }))
     val refeicoes: List<Pair<String, Refeicao>> = colecao(bruto, "refeicoes", Refeicao.serializer()).filterValues { !it.del }.toList()
         .sortedWith(compareBy({ it.second.ordem }, { it.first }))
-    private fun ajuste(k: String) = ((bruto["ajustes"] as? JsonObject)?.get(k) as? JsonObject)?.get("val") as? JsonPrimitive
-    val meta get() = ajuste("meta")?.intOrNull ?: 3
+    private fun valor(k: String) = ((bruto["ajustes"] as? JsonObject)?.get(k) as? JsonObject)?.get("val")
+    private fun ajuste(k: String) = valor(k) as? JsonPrimitive
+    val altura get() = ajuste("altura")?.intOrNull?.takeIf { it > 0 }
+
+    /* o que vale em cada dia, igual ao site: treinos e exercícios que entram e saem, meta e séries da fase */
+    private val fases: List<Fase> = (valor("fases") as? JsonArray).orEmpty().mapNotNull { runCatching { J.decodeFromJsonElement(Fase.serializer(), it) }.getOrNull() }.sortedBy { it.de }
+    fun metaEm(dia: String) = maxOf(1, fases.lastOrNull { it.de <= dia && (it.meta ?: 0) > 0 }?.meta ?: ajuste("meta")?.intOrNull?.takeIf { it > 0 } ?: 3)
+    fun zeraEm(dia: String) = fases.lastOrNull { it.zera && it.de <= dia }?.de
+    fun treinosEm(dia: String): List<Pair<String, Treino>> {
+        val max = fases.lastOrNull { it.de <= dia }?.series ?: 0
+        return treinos.filter { (_, t) -> vale(t.de, t.ate, dia) }.map { (id, t) -> id to t.copy(itens = t.itens.filter { vale(it.de, it.ate, dia) }.map { if (max > 0 && (it.series ?: 0) > max) it.copy(series = max) else it }) }
+    }
+    private fun vale(de: String?, ate: String?, dia: String) = (de.isNullOrEmpty() || dia >= de) && (ate.isNullOrEmpty() || dia <= ate)
+
+    /** Refeições com lembrete ligado e o minuto do dia de cada uma. */
+    val lembretes: List<Pair<String, Int>> get() = refeicoes.mapNotNull { (id, r) -> r.aviso?.let { Regex("([01]\\d|2[0-3]):([0-5]\\d)").matchEntire(it) }?.let { h -> id to h.groupValues[1].toInt() * 60 + h.groupValues[2].toInt() } }
 
     fun fcMaxima(ano: Int): Int? = ajuste("fcmax")?.intOrNull?.takeIf { it > 0 } ?: ajuste("nascimento")?.intOrNull?.let { 220 - (ano - it) }
 }
@@ -105,6 +130,7 @@ fun sessoesDe(arqs: Collection<JsonObject>): List<Sessao> =
     arqs.flatMap { colecao(it, "sessoes", Sessao.serializer()).values }.filter { it.vale }.sortedByDescending { it.ini }
 
 fun comidaDe(arq: JsonObject?): Map<String, Comida> = colecao(arq, "comida", Comida.serializer()).filterValues { !it.del }
+fun pesosDe(arqs: Collection<JsonObject>): List<PesoDoDia> = arqs.flatMap { colecao(it, "corpo", PesoDoDia.serializer()).values }.filter { !it.del && it.kg > 0 }.sortedBy { it.d }
 fun chaveComida(dia: String, r: String) = "${dia}_$r"
 
 /** Troca um item de uma coleção, deixando o resto do arquivo como está. */

@@ -1,0 +1,62 @@
+{
+  "plano": {
+    "v": 1,
+    "exercicios": {
+      "ida": { "nome": "Ida", "tipo": "cardio", "campos": ["dist"], "km": 1.2, "m": 0 },
+      "supino": { "nome": "Supino", "tipo": "carga", "unid": "kg", "passo": 2.5, "m": 0 },
+      "ombro": { "nome": "Ombro", "tipo": "carga", "unid": "kg", "passo": 2, "m": 0 },
+      "triceps": { "nome": "Tríceps", "tipo": "carga", "unid": "kg", "passo": 1, "m": 0 },
+      "sumiu": { "m": 5, "del": true }
+    },
+    "treinos": {
+      "A": { "nome": "Treino A", "ordem": 1, "m": 0, "itens": [
+        { "ex": "ida" }, { "ex": "sumiu", "series": 3 }, { "ex": "supino", "series": 3, "reps": [8, 12] }, { "ex": "ombro", "series": 3, "reps": [8, 12], "ate": "2027-03-14" }, { "ex": "triceps", "series": 4, "reps": [8, 12], "de": "2027-03-15" } ] },
+      "B": { "nome": "Treino B", "ordem": 2, "m": 0, "itens": [{ "ex": "supino", "series": 1, "reps": [8, 12] }] },
+      "C": { "nome": "Treino C", "ordem": 3, "m": 0, "de": "2027-03-15", "itens": [{ "ex": "ombro", "series": 3, "reps": [8, 12] }] },
+      "V": { "nome": "Já saiu", "ordem": 4, "m": 0, "ate": "2027-02-28", "itens": [] }
+    },
+    "ajustes": {
+      "meta": { "val": 2, "m": 0 },
+      "fases": { "val": [{ "de": "2027-03-15", "meta": 4, "zera": true }, { "de": "2027-03-01", "meta": 3, "series": 2, "zera": true }, { "de": "2027-03-08" }], "m": 1 }
+    }
+  },
+  "sessoes": [
+    { "id": "s1", "dia": "2027-02-26", "treino": "A", "ini": 1000, "fim": 1000, "itens": [{ "ex": "supino", "nome": "Supino", "tipo": "carga", "series": [{ "kg": 20, "reps": 10 }] }] },
+    { "id": "s2", "dia": "2027-03-02", "treino": "A", "ini": 2000, "fim": 2000, "itens": [{ "ex": "supino", "nome": "Supino", "tipo": "carga", "series": [{ "kg": 20, "reps": 10 }] }] }
+  ],
+  "metas": { "2027-02-22": 2, "2027-03-01": 3, "2027-03-08": 3, "2027-03-14": 3, "2027-03-15": 4, "2027-06-01": 4 },
+  "proximo": [
+    { "sessoes": 0, "dia": "2027-02-20", "da": "A" },
+    { "sessoes": 1, "dia": "2027-02-27", "da": "B" },
+    { "sessoes": 1, "dia": "2027-03-01", "da": "A" },
+    { "sessoes": 2, "dia": "2027-03-04", "da": "B" },
+    { "sessoes": 2, "dia": "2027-03-15", "da": "A" }
+  ],
+  "itens": [
+    { "treino": "A", "dia": "2027-03-02", "da": [["ida", null, 0], ["supino", 2, 1], ["ombro", 2, 2]] },
+    { "treino": "A", "dia": "2027-03-10", "da": [["ida", null, 0], ["supino", 3, 1], ["ombro", 3, 2]] },
+    { "treino": "A", "dia": "2027-03-15", "da": [["ida", null, 0], ["supino", 3, 1], ["triceps", 4, 3]] },
+    { "treino": "B", "dia": "2027-03-02", "da": [["supino", 1, 0]] }
+  ],
+  "percurso": {
+    "antes": [
+      { "id": "p1", "dia": "2027-03-02", "ini": 1, "itens": [{ "ex": "ida", "nome": "Ida", "tipo": "cardio", "dist": 0.8, "series": [{ "seg": 420, "km": 0.8 }] }] },
+      { "id": "p2", "dia": "2027-03-04", "ini": 2, "itens": [{ "ex": "ida", "nome": "Ida", "tipo": "cardio", "dist": 0.8, "series": [{ "seg": 400, "km": 0.8 }] }] },
+      { "id": "p3", "dia": "2027-03-05", "ini": 3, "itens": [{ "ex": "ida", "nome": "Ida", "tipo": "cardio", "dist": 0.5, "series": [{ "seg": 200, "km": 0.5 }] }] }
+    ],
+    "casos": [
+      { "nome": "mais rápido é marca nova", "dist": 0.8, "seg": 390, "antes": 400 },
+      { "nome": "mais devagar que a melhor não é", "dist": 0.8, "seg": 410, "antes": null },
+      { "nome": "outra distância é outra marca", "dist": 1.2, "seg": 300, "antes": null }
+    ]
+  },
+  "corpo": {
+    "imc": [[60, 180, 18.5], [62.4, 175, 20.4], [60, null, null], [null, 180, null]],
+    "pesos": { "2027-03-08": { "d": "2027-03-08", "kg": 61.2, "m": 3 }, "2027-03-01": { "d": "2027-03-01", "kg": 60.5, "m": 1 }, "2027-03-05": { "del": true, "m": 9 } },
+    "ordem": [60.5, 61.2]
+  },
+  "lembretes": {
+    "refeicoes": { "cafe": { "nome": "Café", "ordem": 1, "aviso": "08:00", "m": 0 }, "almoco": { "nome": "Almoço", "ordem": 2, "m": 0 }, "tarde": { "nome": "Lanche", "ordem": 3, "aviso": "16:30", "m": 0 }, "velha": { "nome": "Ceia", "ordem": 4, "aviso": "22:00", "m": 1, "del": true } },
+    "da": [["cafe", 480], ["tarde", 990]]
+  }
+}

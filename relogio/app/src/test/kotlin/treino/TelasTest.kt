@@ -16,6 +16,9 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.wear.compose.material3.AppScaffold
 import com.github.takahirom.roborazzi.captureRoboImage
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.jsonObject
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -79,9 +82,12 @@ class TelasTest {
 
     private fun todas() {
         historia(); passar(-86400 * 5)
-        foto("01-inicio", true) { TelaInicio(c.plano.value, c.sessoes.value, c.comida.value, null, Envio(true, em = hora), c.hoje(), hora, "Esteira", {}, {}, {}) }
+        foto("01-inicio", true) { TelaInicio(c.plano.value, c.sessoes.value, c.comida.value, PesoDoDia("2026-12-28", 61.5), null, Envio(true, em = hora), c.hoje(), hora, "Esteira", {}, {}, {}) }
         c.marcarComida("cafe"); c.marcarComida("almoco")
-        foto("02-comida", true) { TelaComida(c.plano.value, c.comida.value, c.hoje()) {} }
+        foto("02-comida", true) { TelaComida(comLembrete, c.comida.value, c.hoje(), true, {}) {} }
+        foto("02-comida-sem-aviso", true) { TelaComida(comLembrete, c.comida.value, c.hoje(), false, {}) {} }
+        foto("22-corpo-vazio", true) { TelaCorpo(null, null, c.hoje()) {} }; foto("23-corpo", true) { TelaCorpo(PesoDoDia("2026-12-28", 61.5), 178, c.hoje()) {} }
+        foto("24-peso") { TelaAcertar("Peso", Campo("kg", .5, .1, 25.0, 300.0), 102.5) {} }; foto("25-altura") { TelaAcertar("Altura", Campo("cm", 1.0, 1.0, 100.0, 230.0), 178.0) {} }
         foto("03-nuvem", true) { TelaNuvem(Envio(false), {}, {}) }
         c.comecar("A", true)
         nomeDaFoto = "04-esteira-antes"; treino()
@@ -107,11 +113,28 @@ class TelasTest {
         for ((id, ex) in c.plano.value.exercicios) {
             c.mexer { a, _ -> a.incluir(id, c.plano.value, c.sessoes.value) }; nomeDaFoto = "todos-$id"; treino()
             if (ex.tipo == "carga" || ex.tipo == "corpo") { c.mexer { a, t -> a.fazerSerie(if (ex.tipo == "carga") 102.5 else null, 12.0, t) }; nomeDaFoto = "todos-$id-pausa"; treino(); c.mexer { a, t -> a.pularDescanso(t) }; nomeDaFoto = "todos-$id-2"; treino() }
-            else { c.mexer { a, t -> a.comecar(5400, if (ex.cardio) (if (ex.porNivel) listOf(12.0) else listOf(10.5, 12.5)) else null, t) }; passar(3700); nomeDaFoto = "todos-$id-contando"; treino(); c.mexer { a, t -> a.terminarContagem(t).pularDescanso(t) } }
+            else { c.mexer { a, t -> a.comecar(5400, if (ex.cardio) if (ex.porDist) null else (if (ex.porNivel) listOf(12.0) else listOf(10.5, 12.5)) else null, t) }; passar(3700); nomeDaFoto = "todos-$id-contando"; treino(); c.mexer { a, t -> a.terminarContagem(t).pularDescanso(t) } }
         }
         c.mexer { a, _ -> a.ir(0).maquina("Smith da parede do fundo") }; nomeDaFoto = "21-carga-alta"; c.mexer { a, _ -> a.ir(a.itens.indexOfFirst { it.plano.ex == "leg-press" }) }; treino()
+        percurso()
         File("build/telas/medidas-$tamanho.txt").writeText(medidas.joinToString("\n"))
         assertEquals("", problemas.joinToString("\n"))
+    }
+    private val comLembrete: Plano by lazy {
+        val p = c.plano.value.bruto; val r = p["refeicoes"]!!.jsonObject
+        val avisos = mapOf("cafe" to "08:00", "tarde" to "16:00").mapValues { (id, h) -> JsonObject(r[id]!!.jsonObject + ("aviso" to JsonPrimitive(h))) }
+        Plano(JsonObject(p + ("refeicoes" to JsonObject(r + avisos))))
+    }
+    /** O recado do site no relógio e a corrida de distância fixa: antes, correndo, chegando cedo demais e com a tela em descanso. */
+    private fun percurso() {
+        val ida = c.plano.value.exercicios["corrida"]!!.copy(nome = "Corrida até o parque", km = .8); val recado = "alterne trote e caminhada"
+        fun com(vararg i: ItemVivo) = c.mexer { a, _ -> a.copy(itens = i.toList(), atual = 0, contagem = null, descanso = null) }
+        c.terminar(); c.comecar(null, false); com(ItemVivo(ItemPlano("corrida", obs = recado), ida)); nomeDaFoto = "26-corrida-primeira"; treino()
+        for (t in listOf(425, 398)) { c.mexer { a, h -> a.comecar(0, null, h) }; passar(t); if (t == 425) { nomeDaFoto = "27-corrida-correndo-1"; treino() }; c.mexer { a, h -> a.terminarContagem(h) }; c.terminar(); passar(9000); c.comecar(null, false); com(ItemVivo(ItemPlano("corrida", obs = recado), ida)) }
+        nomeDaFoto = "28-corrida-antes"; treino(); c.mexer { a, h -> a.comecar(0, null, h) }; passar(221); nomeDaFoto = "29-corrida-correndo"; treino(); nomeDaFoto = "30-corrida-apagada"; treino(ambiente = true)
+        passar(150); c.mexer { a, h -> a.terminarContagem(h) }; val id = c.terminar()!!; foto("31-corrida-fim", true) { TelaFim(c.sessao(id)!!, c.sessoes.value, {}, {}) {} }
+        c.comecar(null, false); val e = c.plano.value.exercicios; com(ItemVivo(ItemPlano("supino-inclinado", 3, desc = 90, kg = 8.0, reps = JsonPrimitive(8), obs = "conta o peso de um halter"), e["supino-inclinado"]!!)); nomeDaFoto = "32-recado"; treino()
+        com(ItemVivo(ItemPlano("esteira", min = 20.0, vel = 6.5, inc = 1.0, obs = "alterne 1 min forte e 2 min leve"), e["esteira"]!!)); nomeDaFoto = "33-recado-esteira"; treino(); nomeDaFoto = "34-recado-controles"; treino(pagina = 0)
     }
     @Test fun pequeno() = todas()
     @Test @Config(qualifiers = GRANDE) fun grande() { tamanho = "g"; todas() }

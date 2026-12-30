@@ -6,6 +6,8 @@ import android.content.Context
 import android.content.Intent
 import androidx.work.*
 import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import treino.Central
 import treino.Nuvem
 import java.io.File
@@ -31,9 +33,11 @@ open class App : Application() {
         central.chaveMudou(chave != null)
         treinador = Treinador(central, medidor(), escopo) { startForegroundService(Intent(this, TreinoService::class.java)) }
         Enviar.sempre(this)
+        escopo.launch { central.plano.map { it.lembretes }.distinctUntilChanged().collect { Lembretes.armar(this@App) } }
+        escopo.launch { central.comida.collect { Lembretes.recolher(this@App) } }
     }
 
-    fun sincronizar() { val c = chave ?: return; if (!central.envio.value.indo) escopo.launch(Dispatchers.IO) { central.sincronizarJa(Nuvem(c)) } }
+    fun sincronizar(): Job? { val c = chave ?: return null; return if (central.envio.value.indo) null else escopo.launch(Dispatchers.IO) { central.sincronizarJa(Nuvem(c)) } }
     fun aoAbrir() {
         central.atualizar(); treinador.continuar()
         val e = central.envio.value; if (e.falta || hora() - e.em > 5 * 60_000) sincronizar()

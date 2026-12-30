@@ -5,6 +5,8 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.unit.dp
 import androidx.wear.compose.material3.*
 import treino.*
@@ -16,18 +18,18 @@ import java.time.temporal.TemporalAdjusters
 /** Aonde dá para ir. O treino em andamento fica por cima do início; o resto abre por cima dos dois. */
 sealed interface Tela {
     data object Inicio : Tela; data object Treinar : Tela; data object Comer : Tela; data object Guardar : Tela
-    data object Exercicios : Tela; data object Outro : Tela; data object Maquinas : Tela; data class Fim(val id: String) : Tela
+    data object Exercicios : Tela; data object Outro : Tela; data object Maquinas : Tela; data object Corpo : Tela; data object Peso : Tela; data object Altura : Tela; data class Fim(val id: String) : Tela
 }
 
 fun quando(dia: String, hoje: String): String = when (val n = ChronoUnit.DAYS.between(LocalDate.parse(dia), LocalDate.parse(hoje))) { 0L -> "hoje"; 1L -> "ontem"; else -> "há $n dias" }
 
 @Composable
-fun TelaInicio(plano: Plano, sessoes: List<Sessao>, comida: Map<String, Comida>, andamento: Andamento?, envio: Envio, hoje: String, agora: Long, soCardio: String?, comecar: (String?) -> Unit, cardio: () -> Unit, abrir: (Tela) -> Unit) {
-    val prox = remember(plano, sessoes) { proximoTreino(plano, sessoes) }
+fun TelaInicio(plano: Plano, sessoes: List<Sessao>, comida: Map<String, Comida>, peso: PesoDoDia?, andamento: Andamento?, envio: Envio, hoje: String, agora: Long, soCardio: String?, comecar: (String?) -> Unit, cardio: () -> Unit, abrir: (Tela) -> Unit) {
+    val treinos = remember(plano, hoje) { plano.treinosEm(hoje) }; val prox = remember(plano, sessoes, hoje) { proximoTreino(plano, sessoes, hoje) }
     fun ultimo(id: String) = sessoes.firstOrNull { it.treino == id }?.let { quando(it.dia, hoje) }
     val semana = remember(sessoes, hoje) { val seg = LocalDate.parse(hoje).with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY)).toString(); sessoes.filter { it.dia >= seg }.distinctBy { it.dia }.size }
     Lista(topo = { Topo() }) {
-        item { Row(Modifier.padding(top = 2.dp, bottom = 3.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) { Riscos(semana, plano.meta); Letra("esta semana", 15.dp, cor = Cor.apagada) } }
+        item { Row(Modifier.padding(top = 2.dp, bottom = 3.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) { Riscos(semana, plano.metaEm(hoje)); Letra("esta semana", 15.dp, cor = Cor.apagada) } }
         if (andamento != null) item { Opcao("Voltar ao treino", "${andamento.nome} · ${relogio(andamento.ms(agora) / 1000)}", "seguir", Cor.cartolina(andamento.cor)) { abrir(Tela.Treinar) } }
         else {
             if (prox != null) item { Opcao(prox.second.nome, listOf(prox.second.sub, ultimo(prox.first) ?: "é o próximo").joinToString("\n"), "haltere", Cor.cartolina(prox.second.cor)) { comecar(prox.first) } }
@@ -37,10 +39,11 @@ fun TelaInicio(plano: Plano, sessoes: List<Sessao>, comida: Map<String, Comida>,
             Opcao("Comida", if (n == 0) "nada marcado hoje" else "$n de ${plano.refeicoes.size} no combinado", "maca") { abrir(Tela.Comer) }
         }
         if (andamento == null) {
-            for ((id, t) in plano.treinos) if (id != prox?.first) item(key = id) { Opcao(t.nome, listOfNotNull(t.sub.ifEmpty { null }, ultimo(id)).joinToString(" · "), "haltere") { comecar(id) } }
+            for ((id, t) in treinos) if (id != prox?.first) item(key = id) { Opcao(t.nome, listOfNotNull(t.sub.ifEmpty { null }, ultimo(id)).joinToString(" · "), "haltere") { comecar(id) } }
             if (soCardio != null) item { Opcao("Só ${soCardio.lowercase()}", null, "esteira", clique = cardio) }
             item { Opcao("Treino livre", "você escolhe na hora", "mais") { comecar(null) } }
         }
+        item { Opcao("Peso", if (peso == null) "anote uma vez por semana" else "${num(peso.kg, 1)} kg, ${quando(peso.d, hoje)}", "balanca") { abrir(Tela.Corpo) } }
         item { Opcao("Nuvem", estadoDaNuvem(envio), "nuvem") { abrir(Tela.Guardar) } }
     }
 }
@@ -54,10 +57,36 @@ fun estadoDaNuvem(e: Envio) = when {
 }
 
 @Composable
-fun TelaComida(plano: Plano, comida: Map<String, Comida>, hoje: String, marcar: (String) -> Unit) = Lista(topo = { Topo() }) {
+fun TelaComida(plano: Plano, comida: Map<String, Comida>, hoje: String, podeAvisar: Boolean, ligarAvisos: () -> Unit, marcar: (String) -> Unit) = Lista(topo = { Topo() }) {
     item { Titulo("Comi no combinado") }
     for ((id, r) in plano.refeicoes) item(key = id) { val ok = comida[chaveComida(hoje, id)]?.ok == true; Opcao(r.nome, r.combinado.ifEmpty { null }, depois = { Caixinha(ok) }) { marcar(id) } }
-    item { Recado("Comentário e dias passados ficam no site") }
+    if (plano.lembretes.isNotEmpty()) item {
+        if (podeAvisar) Recado("Lembra às " + plano.lembretes.map { it.second }.distinct().sorted().map { "${it / 60}:${(it % 60).toString().padStart(2, '0')}" }.let { h -> if (h.size > 1) h.dropLast(1).joinToString(", ") + " e " + h.last() else h[0] })
+        else Opcao("Ligar os lembretes", "o relógio pede a sua autorização", "sino", clique = ligarAvisos)
+    }
+    item { Recado("Comentário, horários e dias passados ficam no site") }
+}
+
+@Composable
+fun TelaCorpo(peso: PesoDoDia?, altura: Int?, hoje: String, abrir: (Tela) -> Unit) = Lista(topo = { Topo() }) {
+    val i = imc(peso?.kg, altura)
+    item { Titulo("Peso e altura") }
+    item { if (peso == null) Opcao("Anotar o peso", "de manhã, na mesma balança", "balanca") { abrir(Tela.Peso) } else Opcao("${num(peso.kg, 1)} kg", quando(peso.d, hoje), "balanca") { abrir(Tela.Peso) } }
+    item { if (altura == null) Opcao("Anotar a altura", "uma vez só", "altura") { abrir(Tela.Altura) } else Opcao("${altura / 100},${(altura % 100).toString().padStart(2, '0')} m", "altura", "altura") { abrir(Tela.Altura) } }
+    item { Recado(if (i != null) "IMC ${num(i, 1)}, ${faixaImc(i)}" else "Com os dois aparece o IMC", if (i != null) Cor.tinta else Cor.apagada) }
+    item { Recado("A linha do peso fica no site") }
+}
+
+/** Um número só na tela: botões para ir rápido, borda do relógio para acertar. */
+@Composable
+fun TelaAcertar(titulo: String, campo: Campo, inicial: Double, guardar: (Double) -> Unit) {
+    val r = remember { Rascunho(listOf(campo), listOf(inicial), 0) }; val tato = LocalHapticFeedback.current
+    fun mudar(n: Int, fino: Boolean) { r.mudar(n, fino); tato.performHapticFeedback(HapticFeedbackType.SegmentTick) }
+    Meio(0, false, "Guardar", Cor.cartolina(null), { tato.performHapticFeedback(HapticFeedbackType.Confirm); guardar(r.v[0]!!) }, Modifier.coroa { mudar(it, true) }) {
+        Letra(titulo, 16.dp, peso = 600)
+        LinhaDeNumeros({ mudar(it, false) }) { Numero(num(r.v[0]!!, 1), campo.unid, true, 40f) {} }
+        Letra(if (campo.fino < campo.passo) "gire a borda para acertar" else "toque ou gire a borda", 14.dp, cor = Cor.apagada)
+    }
 }
 
 @Composable

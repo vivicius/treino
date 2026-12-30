@@ -82,9 +82,11 @@ data class Andamento(
         return trocar(i) { it.copy(series = it.series - s, pulado = false) }.copy(atual = i, descanso = null, contagem = null, pausaAntes = s.desc) to s
     }
 
+    /** Mudou a pausa: as próximas séries deste exercício, hoje, já vêm com o tempo novo. Zerar é só pular esta. */
     fun mexerDescanso(seg: Int, agora: Long): Andamento {
-        val d = descanso ?: return this; val fim = d.fim + seg * 1000L
-        return if (fim <= agora) pularDescanso(agora) else copy(descanso = d.copy(fim = fim))
+        val d = descanso ?: return this; val fim = d.fim + seg * 1000L; if (fim <= agora) return pularDescanso(agora)
+        val dono = itens.indices.filter { itens[it].series.isNotEmpty() }.maxByOrNull { k -> itens[k].series.maxOf { it.t } } ?: return copy(descanso = d.copy(fim = fim))
+        return trocar(dono) { it.copy(plano = it.plano.copy(desc = maxOf(5, (it.plano.desc ?: 60) + seg))) }.copy(descanso = d.copy(fim = fim))
     }
     fun pularDescanso(agora: Long) = if (descanso == null) this else copy(descanso = null, pausaAntes = medida(agora))
     /** Chamada de tempos em tempos: fecha a pausa quando o tempo acaba. */
@@ -113,6 +115,7 @@ data class Andamento(
         var seg = c.seg(agora).toInt(); if (seg < 1) return cancelarContagem()
         if (i.ex.tipo == "tempo" && seg in c.alvo..c.alvo + 5) seg = c.alvo // uns segundos até conseguir tocar na tela
         if (!i.ex.cardio) return registrar(Serie(seg = seg), agora)
+        if (i.ex.porDist) return registrar(Serie(seg = seg, km = i.ex.percurso), agora)
         val t = c.trechos.filter { it[0] < seg }
         val km = if (i.ex.porNivel) null else arred(t.indices.sumOf { k -> t[k][1] * ((if (k + 1 < t.size) t[k + 1][0] else seg.toDouble()) - t[k][0]) / 3600 })
         return registrar(Serie(seg = seg, km = km, trechos = t.ifEmpty { null }), agora)
@@ -136,7 +139,7 @@ data class Andamento(
             dia = diaDe(ini, fuso), treino = treino, nome = nome, cor = cor, ini = ini, fim = x.pausadoEm ?: agora,
             pausa = (pausaMs / 1000).toInt().takeIf { it > 0 }, fonte = "relogio", fc = fc, kcal = kcal?.takeIf { it > 0 }, esf = esf, nota = nota?.trim()?.ifEmpty { null }, m = agora,
             itens = x.itens.filter { it.series.isNotEmpty() || it.nota != null }.map {
-                ItemFeito(it.plano.ex, it.ex.nome, it.ex.tipo, it.ex.unid.takeIf { _ -> it.ex.tipo == "carga" }, it.maq.ifEmpty { null }, it.series, it.esf, it.nota)
+                ItemFeito(it.plano.ex, it.ex.nome, it.ex.tipo, it.ex.unid.takeIf { _ -> it.ex.tipo == "carga" }, it.maq.ifEmpty { null }, it.series, it.esf, it.nota, it.ex.percurso.takeIf { _ -> it.ex.porDist })
             },
         )
     }

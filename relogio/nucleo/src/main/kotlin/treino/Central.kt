@@ -43,6 +43,7 @@ class Central(
     private val _plano = MutableStateFlow(Plano(ler("plano")!!)); val plano: StateFlow<Plano> = _plano
     private val _sessoes = MutableStateFlow(emptyList<Sessao>()); val sessoes: StateFlow<List<Sessao>> = _sessoes
     private val _comida = MutableStateFlow(emptyMap<String, Comida>()); val comida: StateFlow<Map<String, Comida>> = _comida
+    private val _pesos = MutableStateFlow(emptyList<PesoDoDia>()); val pesos: StateFlow<List<PesoDoDia>> = _pesos
     private val _andamento = MutableStateFlow(doDisco("_andamento")?.let { t -> runCatching { JE.decodeFromString(Andamento.serializer(), t) }.getOrNull() })
     /** O treino que está acontecendo, ou nulo. */
     val andamento: StateFlow<Andamento?> = _andamento
@@ -57,7 +58,7 @@ class Central(
     fun atualizar() = synchronized(trava) {
         val arqs = meses().mapNotNull { ler(it) }
         _plano.value = Plano(ler("plano")!!); _sessoes.value = sessoesDe(arqs)
-        _comida.value = arqs.fold(emptyMap()) { m, a -> m + comidaDe(a) }
+        _comida.value = arqs.fold(emptyMap()) { m, a -> m + comidaDe(a) }; _pesos.value = pesosDe(arqs)
         _envio.update { it.copy(em = controle.em, falta = controle.sujos.isNotEmpty()) }
     }
 
@@ -95,16 +96,21 @@ class Central(
     }
 
     /* ---------- comida ---------- */
-    fun marcarComida(r: String) = synchronized(trava) {
-        val d = hoje(); val id = chaveComida(d, r)
-        remendar(mesDe(d), "comida", id, mapOf("d" to JsonPrimitive(d), "r" to JsonPrimitive(r), "ok" to JsonPrimitive(_comida.value[id]?.ok != true), "del" to JsonPrimitive(false)))
+    /** Sem dizer como fica, troca: marcado vira desmarcado. */
+    fun marcarComida(r: String, d: String = hoje(), ok: Boolean = !comeu(r, d)) = synchronized(trava) {
+        remendar(mesDe(d), "comida", chaveComida(d, r), mapOf("d" to JsonPrimitive(d), "r" to JsonPrimitive(r), "ok" to JsonPrimitive(ok), "del" to JsonPrimitive(false)))
     }
+    fun comeu(r: String, d: String = hoje()) = _comida.value[chaveComida(d, r)]?.ok == true
+
+    /* ---------- corpo ---------- */
+    fun anotarPeso(kg: Double) = synchronized(trava) { val d = hoje(); remendar(mesDe(d), "corpo", d, mapOf("d" to JsonPrimitive(d), "kg" to JE.encodeToJsonElement(NumeroLimpo, arred(kg, 1)), "del" to JsonPrimitive(false))) }
+    fun anotarAltura(cm: Int) = synchronized(trava) { remendar("plano", "ajustes", "altura", mapOf("val" to JsonPrimitive(cm))) }
 
     /* ---------- treino ---------- */
     /** O cardio de um treino só de esteira: a esteira, ou o primeiro que houver. */
     val soCardio get() = plano.value.exercicios.entries.filter { it.value.cardio }.let { l -> l.firstOrNull { it.key == "esteira" } ?: l.firstOrNull() }
 
-    fun comecar(id: String?, medir: Boolean) = comecar(id, plano.value.treinos.firstOrNull { it.first == id }?.second ?: Treino("Treino livre"), medir)
+    fun comecar(id: String?, medir: Boolean) = comecar(id, (plano.value.treinosEm(hoje()) + plano.value.treinos).firstOrNull { it.first == id }?.second ?: Treino("Treino livre"), medir)
     fun comecarCardio(medir: Boolean) { val c = soCardio ?: return; comecar(null, Treino("Só " + c.value.nome.lowercase(), itens = listOf(ItemPlano(c.key, min = 20.0))), medir) }
     private fun comecar(id: String?, t: Treino, medir: Boolean) = synchronized(trava) {
         medidas = Medidas(); guardarMedidas(); andar(Andamento.novo(id, t, plano.value, sessoes.value, agora(), medir))
