@@ -57,7 +57,7 @@ a.selo{transform:rotate(-2deg);box-shadow:var(--sombra)}.dia:nth-child(even) a.s
 .ficha{container:ficha/inline-size;--risca:color-mix(in srgb,var(--cor) 76%,var(--dobra));--sub:color-mix(in srgb,var(--ink) 78%,var(--cor));background:var(--cor);border-radius:5px;padding:16px 16px 14px;box-shadow:var(--sombra);position:relative}
 .ficha::before{content:'';position:absolute;inset:0;border-radius:inherit;pointer-events:none;opacity:.5;mix-blend-mode:multiply;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9 .55' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .38 0 0 0 0 .28 0 0 0 0 .12 0 0 0 .55 -.2'/%3E%3C/filter%3E%3Crect width='220' height='220' filter='url(%23n)' opacity='.5'/%3E%3C/svg%3E")}
 .ficha>*{position:relative}.ficha header{display:flex;justify-content:space-between;gap:12px;align-items:flex-start}.ficha h2{font-size:26px}.ficha header p{color:var(--sub)}
-.cab{display:flex;flex-wrap:wrap;gap:2px 22px;margin:10px 0 6px}.cab div{display:flex;align-items:baseline;gap:7px}.cab dt{color:var(--sub);font-size:15px}.cab dd{font:600 23px/1.200 var(--mao);color:var(--caneta)}
+.faixa{display:flex;align-items:center;justify-content:space-between;gap:8px 14px;margin:10px 0 8px}.faixa .bt{flex:none}.cab{display:flex;flex-wrap:wrap;gap:2px 22px}.vem{border-top:1px solid var(--risca);padding:10px 0 12px;color:var(--sub);max-width:62ch}.cab div{display:flex;align-items:baseline;gap:7px}.cab dt{color:var(--sub);font-size:15px}.cab dd{font:600 23px/1.200 var(--mao);color:var(--caneta)}
 .ficha table{width:100%;border-collapse:collapse;table-layout:fixed}.ficha th,.ficha td{border-top:1px solid var(--risca);padding:8px 0;text-align:left;vertical-align:top;font-weight:400}
 .ficha thead th{padding:5px 0;color:var(--sub);font-size:15px;border-top:1.500px solid color-mix(in srgb,var(--ink) 55%,var(--cor))}.ficha thead th a{font:600 21px/1 var(--mao);color:var(--caneta);text-decoration:none}.ficha thead th:first-child{width:56%}
 .ficha tbody th a{font-weight:600;text-decoration:none;display:block;line-height:1.2}.ficha tbody th a::after{content:'';position:absolute;inset:0}.ficha tbody tr{position:relative}.ficha tbody th a:hover{text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:3px}
@@ -95,6 +95,12 @@ input.caneta,textarea.caneta{font:500 22px/1.150 var(--mao);color:var(--caneta)}
 .nota-saude{display:flex;align-items:center;gap:14px;max-width:480px}.nota-saude b{font:400 56px/1 var(--tit)}.nota-saude span{color:var(--mut)}
 .semanas{display:grid;grid-template-columns:repeat(8,1fr);margin-top:16px;max-width:620px}.semanas li{display:grid;justify-items:center;gap:4px;border-top:1px solid var(--ln);border-bottom:1px solid var(--ln);padding:9px 0 6px}.semanas span{font-size:13.500px;color:var(--mut)}.semanas .agora span{color:var(--ink);font-weight:600}
 .lista header{display:flex;justify-content:space-between;align-items:center;gap:10px}.lista h3{margin:20px 0 2px;color:var(--mut);font-weight:500}.lista li+li{border-top:1px solid var(--ln)}
+
+/* corpo e descansos */
+.medidas header{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:12px}.medidas .gf{margin-top:14px}.medidas .vazio{margin-top:8px}.feitos td.fim{width:44px;padding:0;text-align:right;vertical-align:middle}
+.descansos li{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:4px 14px;border-top:1px solid var(--ln);padding:9px 0}.descansos li>div{flex:1 1 130px;min-width:0}.descansos b{display:block;font-weight:600;line-height:1.200}.descansos small{display:block}.descansos .recado{width:100%;display:flex;align-items:center;flex-wrap:wrap;gap:6px 12px}.descansos .recado .bt{font:500 17px var(--imp);color:var(--ink)}.descansos .todos{border-top:0}.descansos .todos b{font-weight:400}
+.validade{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px 14px;margin-bottom:6px}
+.lembrete,.lembrete label{display:flex;align-items:center;gap:8px}.lembrete{justify-content:space-between;flex-wrap:wrap}.lembrete input{width:auto;min-width:0;padding-inline:8px}.lembrete .ic{width:19px;height:19px;color:var(--mut)}.lembrar{justify-self:start;color:var(--mut)}
 
 /* ajustes */
 .ajustes{max-width:620px}.ajustes section{display:grid;gap:11px;justify-items:start}.ajustes section>h2{margin:0!important}.ajustes .campo{width:100%}.ajuda{color:var(--mut);max-width:58ch}
@@ -137,7 +143,7 @@ input.caneta,textarea.caneta{font:500 22px/1.150 var(--mao);color:var(--caneta)}
   #tela>.hoje{grid-template-columns:minmax(0,1fr) 330px;grid-template-rows:auto auto 1fr;column-gap:52px}.fichario{grid-area:1/1/4/2}.hoje>:not(.fichario){grid-column:2}.pratos{grid-template-columns:1fr}.prato{min-height:50px}.ficha{padding:22px 26px 18px}
   #tela>.ajustes{display:block;max-width:none;columns:2;column-gap:72px}.ajustes section{break-inside:avoid;margin-bottom:34px}
   #tela>.comida{grid-template-columns:minmax(0,1.300fr) minmax(320px,1fr);column-gap:60px}.comida>.bt{justify-self:start;grid-column:1}.grade td button,.grade tbody th a{height:58px}.grade thead th:first-child{width:96px}
-  #tela>.historico{grid-template-columns:minmax(0,1fr) minmax(0,1.150fr);column-gap:60px;align-items:start}
+  #tela>.historico{grid-template-columns:minmax(0,1fr) minmax(0,1.150fr);column-gap:60px;grid-template-rows:auto 1fr;align-items:start}.historico>.lista{grid-area:1/2/3/3}
   #folha{margin:auto;border-radius:12px;max-height:86dvh}
 }
 @media (max-width:999px){#abas .fora{display:grid}.comida>.bt{justify-self:start}}

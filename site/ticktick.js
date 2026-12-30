@@ -1,18 +1,21 @@
-// Leva as refeições para o TickTick e traz de volta o que foi marcado lá.
-// Uma tarefa por dia, de hoje até daqui a 6 dias, com as refeições como itens da checklist.
-// "base" é o último estado em que os dois lados concordaram: é ela que diz qual dos dois mudou.
-import { refeicoesDe, comeu, somaDias, dataDe, diaDe, canon } from './nucleo.js';
+// Os dias de treino no TickTick. As tarefas já existem na lista Treino, uma por dia, sem horário: daqui não sai tarefa nova.
+// Treinou: a tarefa do dia é concluída. Faltou ou trocou de dia: as próximas passam a dizer o treino que cai em cada uma.
+import { valeTreino, sequencia, itensEm, metaTxt, somaDias, segundaDe, diaDe } from './nucleo.js';
 
-const LISTA = 'Comida', DIAS = 7;
-const SEMANA = ['domingo', 'segunda', 'terça', 'quarta', 'quinta', 'sexta', 'sábado'];
 export class ChaveTickTick extends Error {}
 export class ListaSumiu extends Error {}
 
-export const tituloDia = dia => `Comida de ${SEMANA[dataDe(dia).getDay()]}`;
-export const tituloItem = r => r.combinado ? `${r.nome}: ${r.combinado}` : r.nome;
+const ATRAS = 14, FRENTE = 120;
 const hora = ms => new Date(ms).toISOString().slice(0, 19) + '+0000';
 const inicioDoDia = dia => { const [a, m, d] = dia.split('-').map(Number); return hora(new Date(a, m - 1, d).getTime()); };
-const diaDaTarefa = t => t.startDate || t.dueDate ? diaDe(Date.parse((t.startDate || t.dueDate).replace(/\+0000$/, 'Z'))) : null;
+const diaDaTarefa = t => t.startDate || t.dueDate ? diaDe(Date.parse((t.startDate || t.dueDate).replace(/([+-]\d\d)(\d\d)$/, '$1:$2'))) : null;
+const limpo = s => String(s || '').split('\n').map(l => l.trim()).filter(Boolean);
+
+export const tituloTreino = t => t.sub ? `${t.nome} · ${t.sub}` : t.nome;
+export const linhasTreino = (plano, t, dia) => itensEm(plano, t, dia).map(i => `${plano.exercicios[i.ex].nome}: ${metaTxt(i, plano.exercicios[i.ex])}`);
+// linha escrita por linhasTreino (mesmo de exercício que mudou de nome). O que você escrever na tarefa fica
+const linhaNossa = plano => { const nomes = Object.values(plano.exercicios || {}).map(e => e.nome && e.nome + ': ').filter(Boolean); return l => /^.+: (\d+ [×x] \d+( a \d+| s)?|[\d,]+ (min|km|m))$/.test(l) || nomes.some(n => l.startsWith(n)); };
+const nossa = plano => { const nomes = Object.values(plano.treinos || {}).map(t => t.nome).filter(Boolean); return t => /^Treino [A-Z]( ·|$)/.test(t.title || '') || nomes.some(n => t.title === n || String(t.title).startsWith(n + ' · ')); };
 
 export function criarTickTick({ api, chave }) {
   async function pedir(metodo, caminho, corpo) {
@@ -27,83 +30,50 @@ export function criarTickTick({ api, chave }) {
   }
   return {
     listas: () => pedir('GET', '/project'),
-    novaLista: () => pedir('POST', '/project', { name: LISTA, color: '#e0a920', viewMode: 'list', kind: 'TASK' }),
     tarefas: (lista, de, ate) => pedir('POST', '/task/filter', { projectIds: [lista], startDate: inicioDoDia(de), endDate: inicioDoDia(ate), status: [0, 2] }),
-    criar: t => pedir('POST', '/task', t),
     mudar: t => pedir('POST', '/task/' + t.id, t),
+    concluir: t => pedir('POST', `/project/${t.projectId}/task/${t.id}/complete`),
   };
 }
 
-// Acha a lista "Comida" ou cria. id = a que já estava em uso.
+// a lista já usada ou, na primeira vez, a que se chama Treino (com ou sem figurinha no nome)
 export async function acharLista(tt, id) {
-  const L = (await tt.listas() || []).filter(l => !l.closed);
-  if (id) { if (L.some(l => l.id === id)) return id; throw new ListaSumiu('a lista Comida não está mais no TickTick'); }
-  return (L.find(l => l.name === LISTA) || await tt.novaLista()).id;
+  const L = (await tt.listas() || []).filter(l => !l.closed), l = L.find(l => l.id === id) || L.find(l => String(l.name).replace(/[^\p{L} ]/gu, '').trim() === 'Treino');
+  if (!l) throw new ListaSumiu('não achei a lista Treino no TickTick'); return l.id;
 }
 
 /**
- * plano, comida: do site. base: { dia: {lista, tarefa, itens: {refeição: {id, ok}}, fechada?} }
- * marcar(dia, refeicao, ok): chamado quando a novidade veio do TickTick
- * guardar(dia, base): chamado só quando a base do dia mudou
+ * sessoes: os treinos feitos. ligadas: { sessão: { tarefa } }, o que já foi concluído por causa de cada treino.
+ * ligar(sessao, tarefa): guarda essa ligação, para o mesmo treino não concluir duas tarefas.
+ * escrito: { tarefa: texto } do que já foi mandado. Se o TickTick guardar o texto de outro jeito, não fica mandando de novo.
  */
-export async function sincronizarTickTick({ tt, lista, plano, comida, base, hoje, marcar, guardar }) {
-  const R = refeicoesDe(plano), fuso = Intl.DateTimeFormat().resolvedOptions().timeZone;
-  const fim = somaDias(hoje, DIAS - 1), T = await tt.tarefas(lista, somaDias(hoje, -30), somaDias(hoje, DIAS)) || [];
-  const abertas = Object.keys(base).filter(d => d < hoje && d >= somaDias(hoje, -30) && !base[d].del && base[d].lista === lista && !base[d].fechada);
-  const dias = [...abertas, ...Array.from({ length: DIAS }, (_, i) => somaDias(hoje, i))];
+export async function sincronizarTickTick({ tt, lista, plano, sessoes, ligadas, hoje, ligar, escrito = {} }) {
+  const T = (await tt.tarefas(lista, somaDias(hoje, -ATRAS), somaDias(hoje, FRENTE)) || []).filter(nossa(plano)).map(t => ({ ...t, projectId: t.projectId || lista, dia: diaDaTarefa(t) })).filter(t => t.dia).sort((a, b) => (a.dia < b.dia ? -1 : a.dia > b.dia ? 1 : a.id < b.id ? -1 : 1));
+  const usadas = new Set(Object.values(ligadas).filter(l => l && !l.del).map(l => l.tarefa)), S = sessoes.filter(valeTreino);
   let mudou = 0;
 
-  for (const dia of dias) {
-    const b = base[dia] && !base[dia].del && base[dia].lista === lista ? base[dia] : null, bi = (b && b.itens) || {};
-    const t = T.find(x => b && x.id === b.tarefa) || T.find(x => !b && x.title === tituloDia(dia) && diaDaTarefa(x) === dia);
+  // um treino por dia: dois no mesmo dia concluem uma tarefa só
+  const dias = new Map(); for (const s of S.filter(s => s.dia >= somaDias(hoje, -ATRAS) && s.dia <= hoje).sort((a, b) => a.ini - b.ini)) dias.set(s.dia, [...(dias.get(s.dia) || []), s]);
+  for (const [dia, L] of dias) {
+    if (L.some(s => ligadas[s.id] && !ligadas[s.id].del)) continue;
+    const s = L.find(s => s.treino) || L[0], livres = T.filter(t => !usadas.has(t.id)), seg = segundaDe(dia), dom = somaDias(seg, 6);
+    let t = livres.find(t => t.dia === dia);
+    if (!t && s.treino) t = livres.filter(t => t.status && t.dia < dia && t.dia >= seg).at(-1) // você mesmo concluiu a de outro dia
+      || livres.filter(t => !t.status && t.dia < dia && t.dia >= somaDias(dia, -6)).at(-1) // fez atrasado
+      || livres.find(t => !t.status && t.dia > dia && t.dia <= dom); // adiantou
+    if (!t) continue;
+    if (!t.status) { await tt.concluir(t); t.status = 2; mudou++; }
+    usadas.add(t.id); await ligar(s, t);
+  }
 
-    if (!t) {
-      if (b || dia < hoje) { if (b && !b.fechada) { await guardar(dia, { ...b, fechada: true }); } continue; } // apagou lá: respeita, não cria de novo
-      if (!R.length) continue;
-      const nova = await tt.criar({
-        title: tituloDia(dia), projectId: lista, isAllDay: true, startDate: inicioDoDia(dia), dueDate: inicioDoDia(dia), timeZone: fuso, kind: 'CHECKLIST',
-        items: R.map((r, i) => itemPara(r, i, comeu(comida, dia, r.id))),
-      });
-      await guardar(dia, { lista, tarefa: nova.id, itens: casar(R, nova.items || [], {}, r => comeu(comida, dia, r.id)) }); mudou++; continue;
-    }
-
-    // três lados, refeição por refeição: quem saiu da base é quem mudou
-    const I = t.items || [], de = {}; for (const r of R) de[r.id] = I.find(x => bi[r.id] && x.id === bi[r.id].id) || I.find(x => x.title === tituloItem(r));
-    const tudoDeUmaVez = t.status === 2 && !(b && b.fechada) && !I.some(x => x.status) && !R.some(r => bi[r.id] && bi[r.id].ok); // concluiu a tarefa sem marcar item nenhum
-    const ok = {}; let daqui = false;
-    for (const r of R) {
-      const aqui = comeu(comida, dia, r.id), antes = !!(bi[r.id] && bi[r.id].ok), la = tudoDeUmaVez || !!(de[r.id] && de[r.id].status);
-      ok[r.id] = de[r.id] && la !== antes ? la : aqui;
-      if (aqui !== antes && la === antes) daqui = true;
-      if (ok[r.id] !== aqui) { await marcar(dia, r.id, ok[r.id]); mudou++; }
-    }
-
-    const conhecidos = new Set([...Object.values(bi).map(x => x.id), ...R.map(r => de[r.id] && de[r.id].id)]);
-    const items = [...R.map((r, i) => itemPara(r, i, ok[r.id], de[r.id])), ...I.filter(x => !conhecidos.has(x.id))]; // o que você acrescentou lá continua
-    const passou = dia < hoje, todas = R.every(r => ok[r.id]), alguma = R.some(r => ok[r.id]);
-    let status = t.status;
-    if (passou && !t.status) status = alguma ? 2 : -1; // dia que passou não fica cobrando
-    else if (!passou && todas && R.length) status = 2;
-    else if (!passou && t.status === 2 && daqui) status = 0;
-    const resumo = L => canon(L.map(x => [x.id, x.title, x.status ? 1 : 0]));
-    let x = t;
-    if (status !== t.status || (!(t.status && !daqui) && resumo(items) !== resumo(I))) {
-      x = await tt.mudar({ id: t.id, projectId: t.projectId || lista, title: t.title, isAllDay: t.isAllDay, startDate: t.startDate, dueDate: t.dueDate, timeZone: t.timeZone, kind: 'CHECKLIST', status, items }) || { ...t, items };
-      mudou++;
-    }
-    const nova = { lista, tarefa: t.id, itens: casar(R, x.items || items, de, r => ok[r.id]), ...(passou ? { fechada: true } : {}) };
-    const { m: _m, ...velha } = b || {};
-    if (canon(nova) !== canon(velha)) await guardar(dia, nova);
+  const prox = T.filter(t => !t.status && t.dia >= hoje), seq = sequencia(plano, S, prox.map(t => t.dia)), daqui = linhaNossa(plano);
+  for (const [i, t] of prox.entries()) {
+    const tr = seq[i]; if (!tr) continue;
+    const title = tituloTreino(tr), meu = limpo(t.content).filter(l => !daqui(l)), content = [...linhasTreino(plano, tr, t.dia), ...(meu.length ? ['', ...meu] : [])].join('\n'), novo = title + '\n' + content;
+    if (t.title === title && limpo(t.content).join('\n') === limpo(content).join('\n')) continue;
+    if (escrito[t.id] === novo) continue;
+    await tt.mudar({ id: t.id, projectId: t.projectId, title, content, isAllDay: t.isAllDay, startDate: t.startDate, dueDate: t.dueDate, timeZone: t.timeZone });
+    escrito[t.id] = novo; mudou++;
   }
   return mudou;
-}
-
-const itemPara = (r, i, ok, velho) => ({
-  ...(velho ? { id: velho.id } : {}), title: tituloItem(r), sortOrder: i, status: ok ? 1 : 0,
-  ...(ok ? { completedTime: (velho && velho.status && velho.completedTime) || hora(Date.now()) } : {}),
-});
-// refeição → { id do item lá, marcado? }
-function casar(R, items, de, ok) {
-  const o = {}; for (const r of R) { const x = items.find(i => i.title === tituloItem(r)) || de[r.id]; o[r.id] = { ...(x && x.id ? { id: x.id } : {}), ok: !!ok(r) }; }
-  return o;
 }

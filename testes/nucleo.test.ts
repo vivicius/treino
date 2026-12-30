@@ -86,3 +86,42 @@ Deno.test("semente: todo exercício dos treinos existe, e cada um tem o que prec
     if (e.tipo === "cardio" ? !i.min : !i.series) throw new Error("incompleto: " + i.ex);
   }
 });
+
+/* o que muda sozinho com a data: metas, treinos e exercícios que entram e saem */
+const D = ler("datas.json");
+Deno.test("datas: meta de cada semana", () => { for (const [dia, meta] of Object.entries(D.metas)) igual(N.metaEm(D.plano, dia), meta, dia); });
+Deno.test("datas: o próximo treino recomeça na fase que zera e conhece o treino novo", () => {
+  for (const c of D.proximo) igual(N.proximoTreino(D.plano, D.sessoes.slice(0, c.sessoes), c.dia)!.id, c.da, JSON.stringify(c));
+});
+Deno.test("datas: exercícios do dia, com as séries da fase e a posição na ficha", () => {
+  for (const c of D.itens) igual(N.itensEm(D.plano, D.plano.treinos[c.treino], c.dia).map((i: { ex: string; series?: number; k: number }) => [i.ex, i.series ?? null, i.k]), c.da, c.dia);
+});
+Deno.test("percurso: a marca é o menor tempo na mesma distância", () => {
+  for (const c of D.percurso.casos) igual(N.recordes(D.percurso.antes, { ini: 9, itens: [{ ex: "ida", nome: "Ida", tipo: "cardio", dist: c.dist, series: [{ seg: c.seg, km: c.dist }] }] }).map((r: { antes: { seg: number } }) => r.antes.seg)[0] ?? null, c.antes, c.nome);
+  igual(N.metaTxt({}, D.plano.exercicios.ida), "1,2 km"); igual(N.metaTxt({}, { ...D.plano.exercicios.ida, km: .4 }), "400 m"); igual(N.ritmoTxt({ seg: 360, km: .8 }), "7:30 por km");
+});
+Deno.test("corpo: IMC, ordem dos pesos e quanto mudou", () => {
+  for (const [kg, cm, da] of D.corpo.imc) igual(N.imc(kg, cm), da, `${kg} ${cm}`);
+  const P = N.pesosDe(D.corpo.pesos); igual(P.map((p: { kg: number }) => p.kg), D.corpo.ordem); igual(N.mudancaPeso(P), { kg: .7, dias: 7 }); igual(N.mudancaPeso(P.slice(0, 1)), null); igual(N.mudancaPeso([]), null);
+});
+Deno.test("trocar a meta não mexe nas semanas que já passaram, nem nas fases que vêm depois", () => {
+  const p = { ajustes: { ...D.plano.ajustes, fases: { val: N.fasesComMeta(D.plano, "2027-03-08", 5) } } };
+  igual(["2027-02-22", "2027-03-01", "2027-03-08", "2027-03-15"].map((d) => N.metaEm(p, d)), [2, 3, 5, 4]);
+  const q = { ajustes: { meta: { val: 3 }, fases: { val: N.fasesComMeta({ ajustes: { meta: { val: 3 } } }, "2027-03-08", 4) } } }; igual([N.metaEm(q, "2027-03-01"), N.metaEm(q, "2027-04-01")], [3, 4]);
+  // no meio de uma fase com poucas séries, a troca da meta não solta as séries nem recomeça os treinos
+  const r = N.fasesComMeta({ ajustes: { fases: { val: [{ de: "2027-03-01", meta: 3, series: 2, zera: true }] } } }, "2027-03-08", 4); igual(r.at(-1), { de: "2027-03-08", meta: 4, series: 2 });
+});
+Deno.test("saúde: subir a meta não baixa a nota das semanas antigas", () => {
+  const s = Array.from({ length: 8 }, (_, w) => [0, 2, 4].map((d) => feito(N.somaDias("2026-12-21", d - 7 * w)))).flat(), p = { ...plano, ajustes: { meta: { val: 3 }, fases: { val: [{ de: "2026-12-28", meta: 4 }] } } };
+  const r = N.saude(p, s, {}, "2026-12-28"); igual([r.nivel, r.meta, r.semanas[1].meta], [8, 4, 3]);
+});
+Deno.test("descanso: só sugere quando as repetições caíram muito nas duas últimas vezes", () => {
+  const ex = { tipo: "carga" }, item = { ex: "x", series: 3, desc: 60 };
+  const vez = (ini: number, reps: number[], desc: number) => ({ ini, itens: [{ ex: "x", series: reps.map((r, k) => ({ kg: 20, reps: r, ...(k ? { desc } : {}) })) }] });
+  igual(N.descansoReal(item, ex, []), null);
+  igual(N.descansoReal(item, ex, [vez(1, [12, 9, 7], 62), vez(2, [12, 9, 8], 58)]), { media: 60, vezes: 2, da: "mais", para: 90 });
+  igual(N.descansoReal(item, ex, [vez(1, [12, 9, 7], 62), vez(2, [12, 12, 11], 58)])!.da, null, "uma vez só não basta");
+  igual(N.descansoReal({ ...item, desc: 90 }, ex, [vez(1, [12, 9, 7], 40), vez(2, [12, 9, 8], 45)])!.da, "inteira", "cortou o descanso no meio");
+  igual(N.descansoReal({ ...item, desc: 180 }, ex, [vez(1, [12, 9, 7], 180)])!.da, null, "3 minutos já é o máximo");
+  igual(N.descansoReal(item, ex, [{ ini: 1, itens: [{ ex: "x", series: [{ kg: 20, reps: 12 }, { kg: 25, reps: 7, desc: 60 }] }] }])!.da, null, "subiu a carga: cair é normal");
+});

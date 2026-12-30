@@ -12,6 +12,7 @@ export const treinos = () => N.vivos(G.plano().treinos).sort(N.porOrdem);
 // o que foi feito num exercício, do jeito que se anota na ficha
 export function feitoTxt(i) {
   const S = i.series || []; if (!S.length) return ['', ''];
+  if (i.dist) return [S.map(s => N.relogio(s.seg || 0)).join(' '), N.ritmoTxt(S[0])];
   if (i.tipo === 'cardio') { const r = N.ritmo(S[0]), v = r && r.length > 1 ? `${N.num(r[0])} km/h${r[1] ? ` · ${N.num(r[1])}%` : ''}` : r ? `nível ${N.num(r[0])}` : ''; return [S.map(s => N.relogio(s.seg || 0)).join(' '), v || (S[0].km ? N.num(S[0].km) + ' km' : '')]; }
   if (i.tipo === 'tempo') return [S.map(s => N.serieTxt('tempo', s)).join('  '), ''];
   const reps = L => L.map(s => s.reps ?? '?').join(' · ');
@@ -27,7 +28,7 @@ export const pratos = (dia, recem) => {
 };
 
 function semana(hoje) {
-  const S = G.sessoes().filter(N.valeTreino), P = G.plano(), C = G.comida(), total = N.refeicoesDe(P).length, meta = G.ajuste('meta', 3), D = N.semanaDe(hoje);
+  const S = G.sessoes().filter(N.valeTreino), P = G.plano(), C = G.comida(), total = N.refeicoesDe(P).length, meta = N.metaEm(P, hoje), D = N.semanaDe(hoje);
   const n = new Set(S.filter(s => D.includes(s.dia)).map(s => s.dia)).size;
   return `<section class="semana" aria-label="Esta semana"><div class="dias">${D.map((d, i) => {
     const s = S.filter(x => x.dia === d).at(-1), c = N.marcadas(P, C, d);
@@ -36,30 +37,43 @@ function semana(hoje) {
 }
 
 function ficha(t, prox, hoje, edita) {
-  const P = G.plano(), todas = G.sessoes().filter(s => N.valeTreino(s)), S = todas.filter(s => s.treino === t.id), cols = S.slice(0, 5), itens = (t.itens || []).filter(i => P.exercicios[i.ex] && !P.exercicios[i.ex].del);
-  if (edita) return editar(t, itens);
+  const P = G.plano(), todas = G.sessoes().filter(s => N.valeTreino(s)), S = todas.filter(s => s.treino === t.id), cols = S.slice(0, 5), itens = N.itensEm(P, t, hoje);
+  if (edita) return editar(t, N.itensEm(P, t));
   const vezes = {};
-  const linhas = itens.map((i, k) => {
-    const ex = P.exercicios[i.ex], v = (vezes[i.ex] = (vezes[i.ex] ?? -1) + 1), sobe = N.podeSubir(i, ex, N.ultimaVez(todas, i.ex, null, v));
-    const r = i.desc && ex.tipo !== 'cardio' ? ` · ${i.desc} s` : '', extra = ex.tipo === 'cardio' ? (ex.campos || [])[0] === 'nivel' ? ` · nível ${N.num(i.nivel ?? 5)}` : ` · ${N.num(i.vel ?? 6)} km/h` : '';
-    return `<tr><th scope="row"><a href="#/hoje/${esc(t.id)}~ex/${esc(i.ex)}/${k}">${esc(ex.nome)}</a><span class="plano">${N.metaTxt(i, ex)}${r}${extra}</span>${sobe ? `<span class="sobe">${ic('cima')}${N.pesoTxt(sobe, ex.unid)}</span>` : ''}</th>${cols.map((s, c) => { const f = doItem(s, itens, k), [a, b] = f ? feitoTxt(f) : ['', '']; return `<td class="k${c}">${a ? `<b>${a}</b>` : '<i class="nao">–</i>'}${b ? `<span>${b}</span>` : ''}</td>`; }).join('')}${cols.length ? '' : '<td class="k0"></td>'}</tr>`;
+  const linhas = itens.map((i, n) => {
+    const ex = P.exercicios[i.ex], k = i.k, v = (vezes[i.ex] = (vezes[i.ex] ?? -1) + 1), sobe = N.podeSubir(i, ex, N.ultimaVez(todas, i.ex, null, v));
+    const r = i.desc && ex.tipo !== 'cardio' ? ` · ${i.desc} s` : '', extra = ex.tipo === 'cardio' && !N.porDist(ex) ? (ex.campos || [])[0] === 'nivel' ? ` · nível ${N.num(i.nivel ?? 5)}` : ` · ${N.num(i.vel ?? 6)} km/h` : '';
+    return `<tr><th scope="row"><a href="#/hoje/${esc(t.id)}~ex/${esc(i.ex)}/${k}">${esc(ex.nome)}</a><span class="plano">${N.metaTxt(i, ex)}${r}${extra}</span>${sobe ? `<span class="sobe">${ic('cima')}${N.pesoTxt(sobe, ex.unid)}</span>` : ''}</th>${cols.map((s, c) => { const f = doItem(s, itens, n), [a, b] = f ? feitoTxt(f) : ['', '']; return `<td class="k${c}">${a ? `<b>${a}</b>` : '<i class="nao">–</i>'}${b ? `<span>${b}</span>` : ''}</td>`; }).join('')}${cols.length ? '' : '<td class="k0"></td>'}</tr>`;
   }).join('');
   return `<article class="ficha cor-${esc(t.cor || 'amarela')}" aria-label="${esc(t.nome)}"><header><div><h2>${esc(t.nome)}</h2>${t.sub ? `<p>${esc(t.sub)}</p>` : ''}</div><button class="bt" data-a="editar" data-t="${esc(t.id)}">${ic('lapis')}Editar</button></header>
-    <dl class="cab"><div><dt>Aluno</dt><dd>Vini</dd></div><div><dt>Feito</dt><dd>${S.length ? `${S.length} ${S.length === 1 ? 'vez' : 'vezes'}` : 'ainda não'}</dd></div>${S.length ? `<div><dt>Último</dt><dd>${dm(S[0].dia)}</dd></div>` : ''}</dl>
-    <table><thead><tr><th scope="col">Exercício</th>${cols.map((s, c) => `<th scope="col" class="k${c}"><a href="#/historico~treino/${s.id}">${dm(s.dia)}</a></th>`).join('')}${cols.length ? '' : '<th class="k0" scope="col"><span class="plano">primeira vez</span></th>'}</tr></thead><tbody>${linhas || '<tr><td class="vazio">Nenhum exercício ainda. Toque em Editar.</td></tr>'}</tbody></table>
+    <div class="faixa"><dl class="cab"><div><dt>Aluno</dt><dd>Vini</dd></div><div><dt>Feito</dt><dd>${S.length ? `${S.length} ${S.length === 1 ? 'vez' : 'vezes'}` : 'ainda não'}</dd></div>${S.length ? `<div><dt>Último</dt><dd>${dm(S[0].dia)}</dd></div>` : ''}</dl><a class="bt" href="#/hoje/${esc(t.id)}~descansos/${esc(t.id)}">${ic('relogio')}Descansos</a></div>
+    <table><thead><tr><th scope="col">Exercício</th>${cols.map((s, c) => `<th scope="col" class="k${c}"><a href="#/historico~treino/${s.id}">${dm(s.dia)}</a></th>`).join('')}${cols.length ? '' : '<th class="k0" scope="col"><span class="plano">primeira vez</span></th>'}</tr></thead><tbody>${linhas || '<tr><td class="vazio">Nenhum exercício ainda. Toque em Editar.</td></tr>'}</tbody></table>${vemAi(P, t, hoje)}
     <footer>${prox ? `<p class="recado">${S.some(s => s.dia === hoje) ? '' : 'é o próximo no relógio'}</p>` : '<span></span>'}<button class="bt" data-a="anotarTreino" data-t="${esc(t.id)}">Anotar que fiz</button></footer></article>`;
 }
+
+// o que já está marcado para mudar nesta ficha, com a data
+const juntaNomes = L => L.length > 1 ? L.slice(0, -1).join(', ') + ' e ' + L.at(-1) : L[0];
+function vemAi(P, t, hoje) {
+  const D = {}, em = (d, k, n) => ((D[d] ??= { entra: [], sai: [] })[k].push(n)), F = N.faseEm(P, hoje), depois = N.fasesDe(P).find(f => f.de > hoje), L = [];
+  if (t.de && hoje < t.de) L.push(`Esta ficha começa em ${dm(t.de)}.`);
+  else for (const i of N.itensEm(P, t)) { const n = P.exercicios[i.ex].nome.toLowerCase(); if (i.de > hoje) em(i.de, 'entra', n); if (i.ate >= hoje) em(N.somaDias(i.ate, 1), 'sai', n); }
+  if (F && F.series && depois && !(t.de && hoje < t.de)) L.push(`Até ${dm(N.somaDias(depois.de, -1))} são só ${F.series} séries de cada, para o corpo voltar.`);
+  for (const x of Object.values(D)) { const os2 = x.entra.filter(n => x.sai.includes(n)); x.entra = x.entra.filter(n => !os2.includes(n)); x.sai = x.sai.filter(n => !os2.includes(n)); }
+  for (const d of Object.keys(D).sort()) if (D[d].entra.length || D[d].sai.length) L.push(`Em ${dm(d)} ${[D[d].entra.length ? `entra ${juntaNomes(D[d].entra)}` : '', D[d].sai.length ? `sai ${juntaNomes(D[d].sai)}` : ''].filter(Boolean).join(' e ')}.`);
+  return L.length ? `<p class="vem">${esc(L.join(' '))}</p>` : '';
+}
+const datas = i => [i.de ? `a partir de ${dm(i.de)}` : '', i.ate ? `até ${dm(i.ate)}` : ''].filter(Boolean).join(', ');
 
 function editar(t, itens) {
   const P = G.plano();
   return `<article class="ficha editando cor-${esc(t.cor || 'amarela')}"><header><div class="campos"><label>Nome<input data-m="treinoCampo" data-t="${esc(t.id)}" data-c="nome" value="${esc(t.nome)}" maxlength="24"></label><label>O que treina<input data-m="treinoCampo" data-t="${esc(t.id)}" data-c="sub" value="${esc(t.sub || '')}" maxlength="40" placeholder="Costas e bíceps"></label></div><button class="bt forte" data-a="editar" data-t="">Pronto</button></header>
     <fieldset class="cores"><legend>Cor da ficha</legend>${CORES.map(c => `<button class="cor cor-${c}" aria-pressed="${t.cor === c}" aria-label="${c === 'lilas' ? 'lilás' : c}" data-a="treinoCor" data-t="${esc(t.id)}" data-c="${c}"></button>`).join('')}</fieldset>
-    <ol class="ordem">${itens.map((i, k) => { const ex = P.exercicios[i.ex]; return `<li><span class="setas"><button data-a="mover" data-t="${esc(t.id)}" data-k="${k}" data-v="-1" aria-label="Subir ${esc(ex.nome)}"${k ? '' : ' disabled'}>${ic('cima')}</button><button data-a="mover" data-t="${esc(t.id)}" data-k="${k}" data-v="1" aria-label="Descer ${esc(ex.nome)}"${k < itens.length - 1 ? '' : ' disabled'}>${ic('baixo')}</button></span><a href="#/hoje/${esc(t.id)}~ex/${esc(i.ex)}/${k}"><b>${esc(ex.nome)}</b><span class="plano">${N.metaTxt(i, ex)}${i.desc && ex.tipo !== 'cardio' ? ` · pausa ${i.desc} s` : ''}</span></a><button class="tirar" data-a="tirar" data-t="${esc(t.id)}" data-k="${k}" aria-label="Tirar ${esc(ex.nome)}">${ic('x')}</button></li>`; }).join('')}</ol>
+    <ol class="ordem">${itens.map((i, k) => { const ex = P.exercicios[i.ex]; return `<li><span class="setas"><button data-a="mover" data-t="${esc(t.id)}" data-k="${k}" data-v="-1" aria-label="Subir ${esc(ex.nome)}"${k ? '' : ' disabled'}>${ic('cima')}</button><button data-a="mover" data-t="${esc(t.id)}" data-k="${k}" data-v="1" aria-label="Descer ${esc(ex.nome)}"${k < itens.length - 1 ? '' : ' disabled'}>${ic('baixo')}</button></span><a href="#/hoje/${esc(t.id)}~ex/${esc(i.ex)}/${k}"><b>${esc(ex.nome)}</b><span class="plano">${N.metaTxt(i, ex)}${i.desc && ex.tipo !== 'cardio' ? ` · descanso ${i.desc} s` : ''}${i.de || i.ate ? ` · ${datas(i)}` : ''}</span></a><button class="tirar" data-a="tirar" data-t="${esc(t.id)}" data-k="${k}" aria-label="Tirar ${esc(ex.nome)}">${ic('x')}</button></li>`; }).join('')}</ol>
     <footer><a class="bt forte" href="#/hoje/${esc(t.id)}~escolher">${ic('mais')}Exercício</a><button class="bt" data-a="apagarTreino" data-t="${esc(t.id)}">Apagar esta ficha</button></footer></article>`;
 }
 
 export function telaHoje({ arg, hoje, E }) {
-  const T = treinos(), prox = N.proximoTreino(G.plano(), G.sessoes()), t = T.find(x => x.id === arg) || T.find(x => prox && x.id === prox.id) || T[0], ult = G.sessoes().find(N.valeTreino);
+  const T = treinos(), prox = N.proximoTreino(G.plano(), G.sessoes(), hoje), t = T.find(x => x.id === arg) || T.find(x => prox && x.id === prox.id) || T[0], ult = G.sessoes().find(N.valeTreino);
   let ultimo = ''; if (ult) { const r = N.resumo(ult), R = N.recordes(G.sessoes(), ult); ultimo = `<section class="ultimo"><h2>Último treino</h2><a class="linha" href="#/historico~treino/${ult.id}"><i class="selo cor-${esc(ult.cor || 'amarela')}">${esc(letra(ult.treino, ult.nome))}</i><span><b>${ult.dia === hoje ? 'hoje' : ult.dia === N.somaDias(hoje, -1) ? 'ontem' : dm(ult.dia)}, ${r.min} min</b><small>${r.series} séries${ult.fc ? `, ${ult.fc.med} bpm de média` : ''}</small></span></a>${R.length ? `<p class="recado">${R.slice(0, 2).map(x => `${esc(x.nome)}: melhor marca, ${N.serieTxt(x.tipo, x.serie, x.unid)}`).join('<br>')}</p>` : ''}</section>`; }
   return `<div class="hoje"><section class="comida-hoje"><h2>Comida de hoje</h2>${pratos(hoje, E.recem)}</section>${semana(hoje)}
     <section class="fichario"><nav class="orelhas" aria-label="Fichas de treino">${T.map(x => `<a class="orelha cor-${esc(x.cor || 'amarela')}" href="#/hoje/${esc(x.id)}"${t && x.id === t.id ? ' aria-current="true"' : ''}>${esc(letra(x.id, x.nome))}${prox && x.id === prox.id ? '<em>próximo</em>' : ''}</a>`).join('')}<button class="orelha nova" data-a="novoTreino" aria-label="Nova ficha de treino">${ic('mais')}</button></nav>${t ? ficha(t, prox && prox.id === t.id, hoje, E.editando === t.id) : '<p class="vazio">Nenhuma ficha. Toque no + para criar a primeira.</p>'}</section>${ultimo}</div>`;

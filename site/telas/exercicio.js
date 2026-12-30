@@ -6,21 +6,22 @@ import { dm, feitoTxt, posicao, treinos } from './hoje.js';
 
 const GRUPOS = ['peito', 'costas', 'ombro', 'bíceps', 'tríceps', 'pernas', 'glúteos', 'abdômen', 'cardio', 'outros'], maius = s => s ? s[0].toUpperCase() + s.slice(1) : '';
 const TIPOS = { carga: 'com carga', corpo: 'só o peso do corpo', tempo: 'por tempo', cardio: 'esteira, bicicleta…' };
-const TITULO = { carga: 'Carga da melhor série', corpo: 'Repetições na melhor série', tempo: 'Tempo da melhor série', vel: 'Velocidade média', nivel: 'Nível' };
+const TITULO = { carga: 'Carga da melhor série', corpo: 'Repetições na melhor série', tempo: 'Tempo da melhor série', dist: 'Tempo do percurso', vel: 'Velocidade média', nivel: 'Nível' };
 const semAcento = s => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 export const passo = (rotulo, valor, a, d) => `<div class="campo"><span>${rotulo}</span><span class="passo"><button data-a="${a}" ${d} data-v="-1" aria-label="Diminuir ${rotulo.toLowerCase()}">${ic('menos')}</button><output>${valor}</output><button data-a="${a}" ${d} data-v="1" aria-label="Aumentar ${rotulo.toLowerCase()}">${ic('mais')}</button></span></div>`;
 
 export function folhaEx({ args: [id, k], tela, E }) {
   const P = G.plano(), ex = P.exercicios[id]; if (!ex || ex.del) return { titulo: 'Exercício', html: '<p class="vazio">Este exercício foi apagado.</p>' };
-  const nivel = (ex.campos || [])[0] === 'nivel', H = G.sessoes().filter(N.valeTreino).flatMap(s => s.itens.filter(i => i.ex === id && (i.series || []).length).map(i => ({ s, i })));
+  const nivel = (ex.campos || [])[0] === 'nivel', dist = N.porDist(ex), H = G.sessoes().filter(N.valeTreino).flatMap(s => s.itens.filter(i => i.ex === id && (i.series || []).length).map(i => ({ s, i })));
   const maqs = [...new Set(H.map(h => h.i.maq || ''))], maq = maqs.includes(E.maq) ? E.maq : maqs[0], h = H.filter(x => (x.i.maq || '') === maq);
 
   // no gráfico entra um ponto por dia, sempre da mesma máquina: carga de uma não se compara com a de outra
   const porDia = new Map(); for (const { s, i } of [...h].reverse()) {
-    const b = N.melhorSerie(i.tipo, i.series), v = i.tipo === 'carga' ? b.kg : i.tipo === 'corpo' ? b.reps : i.tipo === 'tempo' ? b.seg : nivel ? (N.ritmo(b) || [0])[0] : b.km && b.seg ? b.km / b.seg * 3600 : 0;
-    if (v && !(porDia.has(s.dia) && porDia.get(s.dia).v > v)) porDia.set(s.dia, { dia: s.dia, v, txt: ex.tipo === 'cardio' && !nivel ? `${N.num(v, 1)} km/h em ${N.relogio(b.seg)}` : N.serieTxt(i.tipo, b, i.unid) });
+    if (dist !== !!i.dist || (dist && i.dist !== (ex.km ?? 1))) continue;
+    const b = N.melhorSerie(dist ? 'percurso' : i.tipo, i.series), v = dist ? Math.round(b.seg / .6) / 100 : i.tipo === 'carga' ? b.kg : i.tipo === 'corpo' ? b.reps : i.tipo === 'tempo' ? b.seg : nivel ? (N.ritmo(b) || [0])[0] : b.km && b.seg ? b.km / b.seg * 3600 : 0;
+    if (v && !(porDia.has(s.dia) && porDia.get(s.dia).v > v)) porDia.set(s.dia, { dia: s.dia, v, txt: dist ? `${N.relogio(b.seg)}, ${N.ritmoTxt(b)}` : ex.tipo === 'cardio' && !nivel ? `${N.num(v, 1)} km/h em ${N.relogio(b.seg)}` : N.serieTxt(i.tipo, b, i.unid) });
   }
-  const pts = [...porDia.values()], tit = TITULO[ex.tipo === 'cardio' ? (nivel ? 'nivel' : 'vel') : ex.tipo], un = ex.tipo === 'carga' ? (ex.unid === 'placa' ? 'placas' : 'kg') : ex.tipo === 'tempo' ? 's' : ex.tipo === 'cardio' && !nivel ? 'km/h' : '';
+  const pts = [...porDia.values()], tit = TITULO[dist ? 'dist' : ex.tipo === 'cardio' ? (nivel ? 'nivel' : 'vel') : ex.tipo], un = dist ? 'min' : ex.tipo === 'carga' ? (ex.unid === 'placa' ? 'placas' : 'kg') : ex.tipo === 'tempo' ? 's' : ex.tipo === 'cardio' && !nivel ? 'km/h' : '';
   const graf = pts.length > 1 ? `<section><h3>${tit}${un ? ` <small>em ${un}</small>` : ''}</h3>${graficoLinha(pts, { larg: E.largFolha, unid: un, nome: ex.nome })}</section>` : '';
   const filtro = maqs.length > 1 ? `<div class="filtro" role="group" aria-label="Máquina">${maqs.map(m => `<button data-a="verMaq" data-q="${esc(m)}" aria-pressed="${m === maq}">${esc(m || 'sem máquina')}</button>`).join('')}</div>` : '';
   const hist = h.length ? `<section><h3>Já feito</h3><table class="feitos datas"><tbody>${h.slice(0, 12).map(({ s, i }) => { const [a, b] = feitoTxt(i); return `<tr><th scope="row"><a href="#/historico~treino/${s.id}">${dm(s.dia)}</a></th><td><b>${a}</b> <span>${b}</span>${i.nota ? `<small>${esc(i.nota)}</small>` : ''}</td></tr>`; }).join('')}</tbody></table></section>` : '<p class="vazio">Ainda não foi feito nenhuma vez. O histórico aparece aqui depois do primeiro treino.</p>';
@@ -28,9 +29,9 @@ export function folhaEx({ args: [id, k], tela, E }) {
   const t = tela.nome === 'hoje' && k !== undefined ? P.treinos[tela.arg] : null, p = t && posicao(tela.arg, +k), it = t && p !== undefined ? t.itens[p] : null; let plano = '';
   if (it && it.ex === id) {
     const d = c => `data-t="${esc(tela.arg)}" data-i="${p}" data-c="${c}"`, q = (r, c, v) => passo(r, v, 'item', d(c));
-    plano = `<section class="combinado"><h3>Na ficha ${esc(t.nome)}</h3>${ex.tipo === 'cardio'
+    plano = `<section class="combinado"><h3>Na ficha ${esc(t.nome)}</h3>${it.de || it.ate ? `<p class="validade"><span>Vale ${[it.de ? `a partir de ${dm(it.de)}` : '', it.ate ? `até ${dm(it.ate)}` : ''].filter(Boolean).join(' e ')}.</span><button class="bt" data-a="semData" ${d('')}>Valer sempre</button></p>` : ''}${dist ? `<p class="ajuda">São ${N.kmTxt(ex.km ?? 1)}. No relógio, toque em Saí ao começar e em Cheguei no fim.</p>` : ex.tipo === 'cardio'
       ? q('Minutos', 'min', it.min ?? 10) + (nivel ? q('Nível', 'nivel', N.num(it.nivel ?? 5)) : q('Velocidade', 'vel', N.num(it.vel ?? 6) + ' km/h') + q('Inclinação', 'inc', N.num(it.inc ?? 0) + '%'))
-      : q('Séries', 'series', it.series ?? 1) + (ex.tipo === 'tempo' ? q('Segundos', 'seg', it.seg ?? 30) : q('Repetições, de', 'reps0', N.repsMin(it)) + q('até', 'reps1', N.repsMax(it))) + q('Pausa', 'desc', `${it.desc ?? 60} s`)}
+      : q('Séries', 'series', it.series ?? 1) + (ex.tipo === 'tempo' ? q('Segundos', 'seg', it.seg ?? 30) : q('Repetições, de', 'reps0', N.repsMin(it)) + q('até', 'reps1', N.repsMax(it))) + q('Descanso', 'desc', `${it.desc ?? 60} s`)}
       ${ex.tipo === 'carga' && !H.length ? `<label class="campo"><span>Carga para começar</span><input inputmode="decimal" data-m="itemKg" ${d('kg')} value="${it.kg ?? ''}" placeholder="${ex.unid === 'placa' ? 'placas' : 'kg'}"></label>` : ''}
       <label class="campo largo"><span>Recado que aparece no relógio</span><input data-m="itemObs" ${d('obs')} value="${esc(it.obs || '')}" maxlength="60" placeholder="descer devagar"></label></section>`;
   }
@@ -39,6 +40,7 @@ export function folhaEx({ args: [id, k], tela, E }) {
     <label class="campo"><span>Nome</span><input data-m="exCampo" ${dado} data-c="nome" value="${esc(ex.nome)}" maxlength="40"></label>
     <label class="campo"><span>Grupo</span><select data-m="exCampo" ${dado} data-c="grupo">${[...new Set([...GRUPOS, ex.grupo].filter(Boolean))].map(g => `<option value="${esc(g)}"${g === ex.grupo ? ' selected' : ''}>${esc(maius(g))}</option>`).join('')}</select></label>
     ${ex.tipo === 'carga' ? `<label class="campo"><span>A carga é em</span><select data-m="exCampo" ${dado} data-c="unid"><option value="kg"${ex.unid !== 'placa' ? ' selected' : ''}>quilos</option><option value="placa"${ex.unid === 'placa' ? ' selected' : ''}>placas</option></select></label><label class="campo"><span>Quanto a carga sobe de cada vez</span><input inputmode="decimal" data-m="exNum" ${dado} data-c="passo" value="${N.num(ex.passo ?? 2.5)}"></label>` : ''}
+    ${dist ? `<label class="campo"><span>Distância em km</span><input inputmode="decimal" data-m="exNum" ${dado} data-c="km" value="${N.num(ex.km ?? 1)}"></label>` : ''}
     <label class="campo largo"><span>Máquinas ou lugares, separados por vírgula</span><input data-m="exMaqs" ${dado} value="${esc((ex.maqs || []).join(', '))}" placeholder="articulada, polia"></label>
     <button class="bt perigo" data-a="apagarEx" ${dado}>${ic('lixo')}Apagar exercício</button></details>` };
 }
@@ -51,7 +53,7 @@ export function folhaEscolher({ tela, E }) {
     ${grupos.map(([g, L]) => `<section class="grupo"><h3>${esc(maius(g))}</h3><ul>${L.map(e => `<li><button data-a="porEx" data-t="${esc(tela.arg)}" data-e="${esc(e.id)}">${ic('mais')}${esc(e.nome)}</button></li>`).join('')}</ul></section>`).join('')}` };
 }
 
-const itemNovo = (id, ex) => ex.tipo === 'cardio' ? ((ex.campos || [])[0] === 'nivel' ? { ex: id, min: 10, nivel: 5 } : { ex: id, min: 10, vel: 6, inc: 0 }) : ex.tipo === 'tempo' ? { ex: id, series: 3, seg: 30, desc: 45 } : { ex: id, series: 3, reps: ex.tipo === 'corpo' ? [8, 15] : [8, 12], desc: 60 };
+const itemNovo = (id, ex) => N.porDist(ex) ? { ex: id } : ex.tipo === 'cardio' ? ((ex.campos || [])[0] === 'nivel' ? { ex: id, min: 10, nivel: 5 } : { ex: id, min: 10, vel: 6, inc: 0 }) : ex.tipo === 'tempo' ? { ex: id, series: 3, seg: 30, desc: 45 } : { ex: id, series: 3, reps: ex.tipo === 'corpo' ? [8, 15] : [8, 12], desc: 60 };
 const mexer = (t, i, f) => G.mudarPlano('treinos', t, x => ({ ...x, itens: x.itens.map((y, k) => k === i ? f({ ...y }) : y) }));
 const entre = (v, a, b) => Math.min(b, Math.max(a, v)), numero = v => { const n = parseFloat(String(v).replace(',', '.')); return Number.isFinite(n) ? n : null; };
 const porNaFicha = (d, id, E) => { const ex = G.plano().exercicios[id]; G.mudarPlano('treinos', d.t, t => ({ ...t, itens: [...(t.itens || []), itemNovo(id, ex)] })); E.busca = ''; E.avisar(`${ex.nome} entrou na ficha`); E.fechar(); };
@@ -70,6 +72,7 @@ export const acoesEx = {
     if (d.c.startsWith('reps')) { let [a, b] = [N.repsMin(y) ?? 8, N.repsMax(y) ?? 12]; if (d.c === 'reps0') { a = entre(a + v, 1, 100); b = Math.max(a, b); } else { b = entre(b + v, 1, 100); a = Math.min(a, b); } y.reps = [a, b]; }
     return ex ? y : y;
   }),
+  semData: d => mexer(d.t, +d.i, ({ de: _d, ate: _a, ...y }) => y),
   porEx: (d, el, E) => porNaFicha(d, d.e, E),
   criarEx: (d, el, E) => {
     const nome = E.busca.trim(), base = semAcento(nome).replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'exercicio', id = base in G.plano().exercicios ? base + '-' + N.novoId('') : base;

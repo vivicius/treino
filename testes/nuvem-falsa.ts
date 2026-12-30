@@ -1,7 +1,8 @@
 // Uma internet de mentira neste PC: GitHub, TickTick, o site do treino e (se pedir) uma cópia da Ficha.
-// deno run -A testes/nuvem-falsa.ts [--ficha caminho/da/copia.html] [--antiga versao/anterior.html, em /rede-afinidades/antiga.html] [--dados pasta] [--vazia]
+// deno run -A testes/nuvem-falsa.ts [--ficha caminho/da/copia.html] [--antiga versao/anterior.html, em /rede-afinidades/antiga.html] [--dados pasta] [--plano plano.json] [--vazia]
 // Abre em http://localhost:4180/treino/ . Nada daqui sai para a internet de verdade.
 import { exemplo } from "./exemplo.ts";
+import { dataDe, diaDe, somaDias } from "../site/nucleo.js";
 
 type Obj = Record<string, unknown>;
 const json = (o: unknown, status = 200) => new Response(JSON.stringify(o), { status, headers: { "content-type": "application/json", ...cors } });
@@ -50,11 +51,19 @@ export class Falsa {
       const ms = (s: unknown) => Date.parse(String(s).replace("+0000", "Z"));
       return json([...this.tarefas.values()].filter((t) => c.projectIds.includes(t.projectId) && c.status.includes(t.status) && ms(t.startDate) >= ms(c.startDate) && ms(t.startDate) <= ms(c.endDate)));
     }
+    const feita = caminho.match(/^\/project\/([^/]+)\/task\/([^/]+)\/complete$/);
+    if (feita && this.tarefas.get(feita[2])?.projectId === feita[1]) { this.tarefas.get(feita[2])!.status = 2; return new Response(null, { headers: cors }); }
     if (caminho === "/task") { const t = arruma({ status: 0, ...c, id: id() }); this.tarefas.set(t.id as string, t); return json(t); }
     const m = caminho.match(/^\/task\/([^/]+)$/);
     if (m && this.tarefas.has(m[1])) { const t = arruma({ ...this.tarefas.get(m[1]), ...c }); this.tarefas.set(m[1], t); return json(t); }
     return json({}, 404);
   }
+}
+
+// a lista Treino como ela fica no TickTick: uma tarefa por dia, sem horário
+export function diasDeTreino(f: Falsa, dias: string[], lista = "lista-treino") {
+  if (!f.listas.some((l) => l.id === lista)) f.listas.push({ id: lista, name: "🏋️Treino", closed: false });
+  for (const d of dias) { const id = "dia-" + d, dia = new Date(d + "T00:00").toISOString().slice(0, 19) + "+0000"; f.tarefas.set(id, { id, projectId: lista, title: "Treino A", content: "", status: 0, isAllDay: true, startDate: dia, dueDate: dia, items: [] }); }
 }
 
 const TIPOS: Record<string, string> = { html: "text/html", js: "text/javascript", css: "text/css", json: "application/json", webmanifest: "application/manifest+json", woff2: "font/woff2", png: "image/png", svg: "image/svg+xml" };
@@ -63,6 +72,8 @@ if (import.meta.main) {
   const arg = (n: string) => { const i = Deno.args.indexOf(n); return i < 0 ? null : Deno.args[i + 1]; };
   const f = new Falsa(), ficha = arg("--ficha"), antiga = arg("--antiga"), dados = arg("--dados"), site = new URL("../site/", import.meta.url);
   if (!Deno.args.includes("--vazia")) for (const [k, v] of Object.entries(exemplo())) f.por("treino/" + k, v);
+  const plano = arg("--plano"); if (plano) f.por("treino/plano.json", Deno.readTextFileSync(plano));
+  { const h = diaDe(Date.now()); diasDeTreino(f, Array.from({ length: 21 }, (_, i) => somaDias(h, i)).filter((d) => [1, 2, 4, 6].includes(dataDe(d).getDay()) || d === h)); }
   if (dados) for (const e of Deno.readDirSync(dados)) if (e.isFile && e.name.endsWith(".json")) f.por(e.name, Deno.readTextFileSync(`${dados}/${e.name}`));
   Deno.serve({ port: Number(arg("--porta") || 4180), hostname: "127.0.0.1", onListen: (a) => console.log(`pronto em http://localhost:${a.port}/treino/`) }, async (req) => {
     const u = new URL(req.url), p = decodeURIComponent(u.pathname);

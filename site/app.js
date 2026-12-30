@@ -6,16 +6,18 @@ import { telaHoje, acoesHoje, mudancasHoje } from './telas/hoje.js';
 import { folhaEx, folhaEscolher, acoesEx, mudancasEx, digitandoEx } from './telas/exercicio.js';
 import { telaComida, folhaDia, folhaRefeicoes, acoesComida, mudancasComida } from './telas/comida.js';
 import { telaHistorico, folhaTreino, folhaAnotar, acoesHistorico, mudancasHistorico } from './telas/historico.js';
+import { folhaDescansos, acoesDescansos } from './telas/descansos.js';
+import { folhaCorpo, acoesCorpo, mudancasCorpo } from './telas/corpo.js';
 import { telaAjustes, acoesAjustes, mudancasAjustes, formulariosAjustes, NUVEM } from './telas/ajustes.js';
 
 const TELAS = { hoje: ['Hoje', 'haltere', telaHoje], comida: ['Comida', 'maca', telaComida], historico: ['Histórico', 'caderno', telaHistorico], ajustes: ['Ajustes', 'ajustes', telaAjustes] };
-const FOLHAS = { ex: folhaEx, escolher: folhaEscolher, dia: folhaDia, refeicoes: folhaRefeicoes, treino: folhaTreino, anotar: folhaAnotar };
-const ACOES = { ...acoesHoje, ...acoesEx, ...acoesComida, ...acoesHistorico, ...acoesAjustes };
-const MUDANCAS = { ...mudancasHoje, ...mudancasEx, ...mudancasComida, ...mudancasHistorico, ...mudancasAjustes };
+const FOLHAS = { ex: folhaEx, escolher: folhaEscolher, dia: folhaDia, refeicoes: folhaRefeicoes, treino: folhaTreino, anotar: folhaAnotar, descansos: folhaDescansos, corpo: folhaCorpo };
+const ACOES = { ...acoesHoje, ...acoesEx, ...acoesComida, ...acoesHistorico, ...acoesDescansos, ...acoesCorpo, ...acoesAjustes };
+const MUDANCAS = { ...mudancasHoje, ...mudancasEx, ...mudancasComida, ...mudancasHistorico, ...mudancasCorpo, ...mudancasAjustes };
 
 const $ = s => document.querySelector(s), folha = $('#folha'), aviso = $('#aviso');
 const E = { // o que é só desta tela, e não vai para a nuvem
-  editando: null, corrigindo: null, recem: null, busca: '', maq: null, abertos: {}, largFolha: 320,
+  editando: null, corrigindo: null, recem: null, busca: '', maq: null, diaPeso: null, abertos: {}, largFolha: 320, largMeio: () => { const w = $('#tela').clientWidth; return Math.min(560, w >= 900 ? Math.floor((w - 60) / 2.15) : w); },
   pintar: f => pintar(f), avisar, ir: h => { if (location.hash === h) pintar(true); else location.hash = h; }, trocar: h => { history.replaceState(null, '', h); caminho(); }, fechar: () => fechar(),
 };
 
@@ -102,7 +104,7 @@ function tema() { const t = localStorage.getItem('rede-tema') || 'auto', d = t =
 escuro.addEventListener('change', tema); addEventListener('storage', e => { if (e.key === 'rede-tema') tema(); if (e.key === 'rede-afinidades-sync') G.sincronizarJa(); });
 let diaPintado = '', larg = innerWidth;
 const acordar = () => { if (document.hidden || !rota) return; tema(); if (diaPintado !== (diaPintado = diaDe(Date.now()))) pintar(); G.sincronizarJa(); };
-addEventListener('resize', () => { if (innerWidth !== larg) { larg = innerWidth; pilula(); pintar(); } });
+addEventListener('resize', () => { if (innerWidth !== larg && rota) { larg = innerWidth; pilula(); pintar(); } });
 document.addEventListener('visibilitychange', acordar); addEventListener('online', acordar); addEventListener('offline', () => G.sincronizarJa());
 setInterval(acordar, 60000);
 

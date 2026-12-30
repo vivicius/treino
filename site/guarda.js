@@ -1,5 +1,5 @@
 // Tudo que está neste aparelho: guarda no IndexedDB, avisa as telas e manda para a nuvem.
-import { juntar, iguais, mesDe, vivos, maisNova, diaDe } from './nucleo.js';
+import { juntar, iguais, mesDe, vivos, maisNova, diaDe, segundaDe, fasesComMeta, pesosDe } from './nucleo.js';
 import { planoInicial } from './semente.js';
 import { criarNuvem, sincronizar, ChaveRecusada } from './nuvem.js';
 import { criarTickTick, sincronizarTickTick, acharLista, ChaveTickTick, ListaSumiu } from './ticktick.js';
@@ -41,7 +41,8 @@ const meses = () => [...arqs].filter(([n]) => n !== 'plano').map(([, a]) => a.da
 export const sessoes = () => lembrar('sessoes', () => meses().flatMap(d => vivos(d.sessoes)).sort(maisNova));
 export const sessao = id => sessoes().find(s => s.id === id);
 export const comida = () => lembrar('comida', () => Object.assign({}, ...meses().map(d => d.comida || {})));
-const baseTT = () => Object.assign({}, ...meses().map(d => d.ticktick || {}));
+export const pesos = () => lembrar('pesos', () => pesosDe(Object.assign({}, ...meses().map(d => d.corpo || {}))));
+const ligadasTT = () => Object.assign({}, ...meses().map(d => d.ticktick || {}));
 export const ajuste = (k, senao = null) => { const a = plano().ajustes[k]; return a && !a.del && a.val != null ? a.val : senao; };
 
 /* ---------- mudar ---------- */
@@ -57,6 +58,8 @@ export function mudar(nome, colecao, id, item) {
 export const apagar = (nome, colecao, id) => mudar(nome, colecao, id, { del: true });
 export const mudarPlano = (colecao, id, item) => mudar('plano', colecao, id, item);
 export const mudarAjuste = (k, val) => mudarPlano('ajustes', k, { val });
+export const mudarMeta = n => mudarAjuste('fases', fasesComMeta(plano(), segundaDe(diaDe(Date.now())), n));
+export const anotarPeso = (dia, kg) => mudar(mesDe(dia), 'corpo', dia, kg ? { d: dia, kg } : { del: true });
 export const mudarSessao = (s, f) => mudar(mesDe(s.dia), 'sessoes', s.id, f);
 export const marcarComida = (dia, r, ok) => mudar(mesDe(dia), 'comida', `${dia}_${r}`, v => ({ ...v, d: dia, r, ok, del: undefined }));
 export const notaComida = (dia, r, nota) => mudar(mesDe(dia), 'comida', `${dia}_${r}`, v => ({ ...v, d: dia, r, ok: !!v.ok, del: undefined, nota: nota.trim() || undefined }));
@@ -102,9 +105,11 @@ async function rodar() {
 async function rodarTT() { // o TickTick falhar nunca atrapalha a nuvem
   contar({ tt: 'indo' });
   try {
-    const tt = criarTickTick({ api: API_TT, chave: chaveTT() }), lista = await acharLista(tt, ajuste('listaComida'));
-    if (lista !== ajuste('listaComida')) mudarAjuste('listaComida', lista);
-    await sincronizarTickTick({ tt, lista, plano: plano(), comida: comida(), base: baseTT(), hoje: diaDe(Date.now()), marcar: marcarComida, guardar: (dia, b) => mudar(mesDe(dia), 'ticktick', dia, b) });
+    const tt = criarTickTick({ api: API_TT, chave: chaveTT() }), lista = await acharLista(tt, ajuste('listaTreino'));
+    if (lista !== ajuste('listaTreino')) mudarAjuste('listaTreino', lista);
+    let escrito = {}; try { escrito = JSON.parse(localStorage.getItem('treino-tt-escrito')) || {}; } catch { /* começa vazio */ }
+    await sincronizarTickTick({ tt, lista, plano: plano(), sessoes: sessoes(), ligadas: ligadasTT(), hoje: diaDe(Date.now()), escrito, ligar: (s, t) => mudar(mesDe(s.dia), 'ticktick', s.id, { tarefa: t.id }) })
+      .finally(() => localStorage.setItem('treino-tt-escrito', JSON.stringify(escrito)));
     contar({ tt: 'ok', erroTT: '' });
   } catch (e) { console.warn(e); contar({ tt: e instanceof ChaveTickTick ? 'chave-ruim' : e instanceof ListaSumiu ? 'sem-lista' : 'erro', erroTT: e.message }); }
 }

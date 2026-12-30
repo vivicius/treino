@@ -1,9 +1,8 @@
 // A sincronia do site e a ligação com o TickTick, contra a internet de mentira.
 import * as N from "../site/nucleo.js";
 import { ChaveRecusada, criarNuvem, sincronizar } from "../site/nuvem.js";
-import { acharLista, ChaveTickTick, criarTickTick, ListaSumiu, sincronizarTickTick, tituloDia } from "../site/ticktick.js";
-import { planoInicial } from "../site/semente.js";
-import { Falsa } from "./nuvem-falsa.ts";
+import { acharLista, ChaveTickTick, criarTickTick, ListaSumiu, sincronizarTickTick } from "../site/ticktick.js";
+import { diasDeTreino, Falsa } from "./nuvem-falsa.ts";
 
 // deno-lint-ignore no-explicit-any
 type Q = any;
@@ -44,61 +43,60 @@ Deno.test("nuvem: chave errada avisa e guarda para depois", async () => {
   ligar(new Falsa()); const a = new Memoria(); a.por("plano", "ajustes", "meta", { val: 4, m: 5 }); await falha(() => sincronizar(a, nuvem("ruim")), ChaveRecusada); igual(a.sujo("plano"), true);
 });
 
-/* ---------- TickTick ---------- */
-const HOJE = "2026-12-30";
-function cena() {
-  const f = new Falsa(); ligar(f); const tt = criarTickTick({ api: "http://x", chave: "tt-de-teste" });
-  const plano: Q = planoInicial(), comida: Q = {}, base: Q = {}; let m = 0;
-  const marca = (dia: string, r: string, ok: boolean) => { comida[N.chaveComida(dia, r)] = { d: dia, r, ok, m: ++m }; };
-  let lista = "", guardadas = 0;
-  const rodar = async (hoje = HOJE) => { lista ||= await acharLista(tt, null); return sincronizarTickTick({ tt, lista, plano, comida, base, hoje, marcar: (d: string, r: string, ok: boolean) => marca(d, r, ok), guardar: (d: string, b: Q) => { base[d] = { ...b, m: ++m }; guardadas++; } }); };
-  const tarefa = (dia: string): Q => [...f.tarefas.values()].find((t: Q) => t.title === tituloDia(dia) && N.diaDe(Date.parse(t.startDate.replace("+0000", "Z"))) === dia);
-  const item = (dia: string, i: number) => tarefa(dia).items[i], refs = N.refeicoesDe(plano).map((r) => r.id);
-  return { f, tt, plano, comida, base, marca, rodar, tarefa, item, refs, comeu: (d: string, r: string) => N.comeu(comida, d, r), n: () => guardadas };
+/* ---------- TickTick: os dias de treino ---------- */
+const HOJE = "2027-03-02"; // terça
+const DIAS = ["2027-03-02", "2027-03-04", "2027-03-06", "2027-03-09", "2027-03-11", "2027-03-13", "2027-03-15"];
+function cena(dias = DIAS) {
+  const f = new Falsa(); ligar(f); diasDeTreino(f, dias); const tt = criarTickTick({ api: "http://x", chave: "tt-de-teste" });
+  const carga = (ex: string, series = 3) => ({ ex, series, reps: [8, 12] });
+  const plano: Q = {
+    exercicios: { ida: { nome: "Ida", tipo: "cardio", campos: ["dist"], km: 1.2 }, supino: { nome: "Supino", tipo: "carga" }, remada: { nome: "Remada", tipo: "carga" }, agacha: { nome: "Agachamento", tipo: "carga" }, ombro: { nome: "Ombro", tipo: "carga" }, esteira: { nome: "Esteira", tipo: "cardio", campos: ["vel", "inc"] } },
+    treinos: { A: { nome: "Treino A", sub: "Peito", ordem: 1, itens: [{ ex: "ida" }, carga("supino"), { ex: "esteira", min: 12 }] }, B: { nome: "Treino B", sub: "Costas", ordem: 2, itens: [carga("remada")] }, C: { nome: "Treino C", ordem: 3, itens: [carga("agacha")] }, D: { nome: "Treino D", ordem: 4, de: "2027-03-15", itens: [carga("ombro")] } },
+    ajustes: { fases: { val: [{ de: "2027-03-01", series: 2, zera: true }, { de: "2027-03-08" }] } },
+  };
+  const sessoes: Q[] = [], ligadas: Q = {}, escrito: Q = {}; let hora = 0;
+  const treinou = (dia: string, treino?: string) => { const s = { id: "s" + ++hora, dia, treino, ini: N.dataDe(dia).getTime() + hora, itens: [{ ex: "x", series: [{ reps: 1 }] }] }; sessoes.push(s); return s; };
+  const rodar = async (hoje = HOJE) => sincronizarTickTick({ tt, lista: await acharLista(tt, null), plano, sessoes, ligadas, hoje, escrito, ligar: (s: Q, t: Q) => { ligadas[s.id] = { tarefa: t.id }; } });
+  const tarefa = (dia: string): Q => f.tarefas.get("dia-" + dia), feitas = () => [...f.tarefas.values()].filter((t) => t.status === 2).map((t) => String(t.id).slice(4)), letras = () => [...f.tarefas.values()].map((t) => String(t.title)[7]).join("");
+  return { f, tt, plano, sessoes, ligadas, escrito, treinou, rodar, tarefa, feitas, letras };
 }
 
-Deno.test("ticktick: cria a lista e uma tarefa por dia, com as refeições de checklist", async () => {
-  const c = cena(); c.marca(HOJE, "cafe", true); await c.rodar();
-  igual(c.f.listas.map((l) => l.name), ["Entrada", "Comida"]); igual(c.f.tarefas.size, 7);
-  const t = c.tarefa(HOJE); igual([t.title, t.isAllDay, t.kind, t.items.length], ["Comida de quarta", true, "CHECKLIST", 4]); igual(t.items.map((i: Q) => i.status), [1, 0, 0, 0]);
-  igual(t.items[0].title, "Café da manhã: com carboidrato");
+Deno.test("ticktick: cada dia diz o treino certo, com os exercícios daquele dia", async () => {
+  const c = cena(); await c.rodar(); igual(c.letras(), "ABCABCD"); igual(c.f.tarefas.size, DIAS.length, "não cria tarefa");
+  igual([c.tarefa(HOJE).title, c.tarefa(HOJE).content], ["Treino A · Peito", "Ida: 1,2 km\nSupino: 2 × 8 a 12\nEsteira: 12 min"]); igual(c.tarefa("2027-03-09").content.includes("3 × 8 a 12"), true, "na outra fase, 3 séries");
+  igual([c.tarefa(HOJE).isAllDay, c.tarefa(HOJE).startDate === c.tarefa(HOJE).dueDate], [true, true]);
 });
-Deno.test("ticktick: rodar de novo sem novidade não muda nada", async () => {
-  const c = cena(); await c.rodar(); const n = c.n(), antes = JSON.stringify([...c.f.tarefas]); igual(await c.rodar(), 0); igual(c.n(), n); igual(JSON.stringify([...c.f.tarefas]), antes);
+Deno.test("ticktick: rodar de novo sem novidade não muda nada, nem se ele guardar o texto de outro jeito", async () => {
+  const c = cena(); await c.rodar(); const antes = JSON.stringify([...c.f.tarefas]); igual(await c.rodar(), 0); igual(JSON.stringify([...c.f.tarefas]), antes);
+  for (const t of c.f.tarefas.values()) t.content = String(t.content).replaceAll("×", "x"); igual(await c.rodar(), 0);
 });
-Deno.test("ticktick: marcou lá aparece aqui, marcou aqui aparece lá, os dois ao mesmo tempo ficam", async () => {
-  const c = cena(); await c.rodar(); c.item(HOJE, 1).status = 1; c.marca(HOJE, "cafe", true); await c.rodar();
-  igual(c.refs.map((r) => c.comeu(HOJE, r)), [true, true, false, false]); igual(c.tarefa(HOJE).items.map((i: Q) => i.status), [1, 1, 0, 0]);
-  c.item(HOJE, 1).status = 0; await c.rodar(); igual(c.comeu(HOJE, "almoco"), false, "desmarcou lá");
-  c.marca(HOJE, "cafe", false); await c.rodar(); igual(c.item(HOJE, 0).status, 0, "desmarcou aqui");
+Deno.test("ticktick: treinou, a do dia é concluída uma vez só", async () => {
+  const c = cena(); await c.rodar(); c.treinou(HOJE, "A"); await c.rodar(); igual(c.feitas(), [HOJE]); c.treinou(HOJE); await c.rodar(); await c.rodar("2027-03-03"); igual(c.feitas(), [HOJE]); igual(c.letras(), "ABCABCD");
 });
-Deno.test("ticktick: tudo marcado conclui a tarefa; desmarcar aqui reabre", async () => {
-  const c = cena(); await c.rodar(); for (const r of c.refs) c.marca(HOJE, r, true); await c.rodar(); igual(c.tarefa(HOJE).status, 2);
-  c.marca(HOJE, "janta", false); await c.rodar(); igual(c.tarefa(HOJE).status, 0); igual(c.item(HOJE, 3).status, 0);
+Deno.test("ticktick: reabriu lá de propósito, não conclui de novo", async () => {
+  const c = cena(); c.treinou(HOJE, "A"); await c.rodar(); c.tarefa(HOJE).status = 0; await c.rodar("2027-03-03"); igual(c.feitas(), []);
 });
-Deno.test("ticktick: concluir a tarefa inteira lá, sem marcar nada, vale por todas", async () => {
-  const c = cena(); await c.rodar(); c.tarefa(HOJE).status = 2; await c.rodar(); igual(c.refs.map((r) => c.comeu(HOJE, r)), [true, true, true, true]);
+Deno.test("ticktick: faltou na terça, na quinta ainda é o A e o resto acompanha", async () => {
+  const c = cena(); await c.rodar(); await c.rodar("2027-03-04"); igual(c.letras(), "AABCABC");
 });
-Deno.test("ticktick: concluir lá com só 2 marcadas não inventa as outras nem reabre", async () => {
-  const c = cena(); await c.rodar(); c.item(HOJE, 0).status = 1; c.item(HOJE, 1).status = 1; c.tarefa(HOJE).status = 2; await c.rodar(); await c.rodar();
-  igual(c.refs.map((r) => c.comeu(HOJE, r)), [true, true, false, false]); igual(c.tarefa(HOJE).status, 2);
+Deno.test("ticktick: fez um dia depois vale a de ontem; adiantou vale a próxima da semana", async () => {
+  const c = cena(); c.treinou("2027-03-03", "A"); await c.rodar("2027-03-03"); igual(c.feitas(), [HOJE]);
+  const d = cena(); d.treinou(HOJE, "A"); d.treinou("2027-03-03", "B"); await d.rodar("2027-03-03"); igual(d.feitas(), [HOJE, "2027-03-04"]); igual(d.letras().slice(2), "CABCD");
 });
-Deno.test("ticktick: dia que passou é fechado e não fica cobrando", async () => {
-  const c = cena(); await c.rodar(); c.item(HOJE, 0).status = 1; await c.rodar("2027-01-01");
-  igual(c.comeu(HOJE, "cafe"), true, "o que foi marcado lá ontem ainda chega"); igual(c.tarefa(HOJE).status, 2); igual(c.tarefa("2026-12-31").status, -1); igual(c.f.tarefas.size, 9);
-  const n = c.n(); await c.rodar("2027-01-01"); igual(c.n(), n);
+Deno.test("ticktick: corrida solta num dia sem tarefa não conclui a de outro dia", async () => {
+  const c = cena(); c.treinou("2027-03-03"); await c.rodar("2027-03-03"); igual(c.feitas(), []);
 });
-Deno.test("ticktick: tarefa apagada lá não volta, e item que você acrescentou lá fica", async () => {
-  const c = cena(); await c.rodar(); c.f.tarefas.delete(c.tarefa("2026-12-31").id); c.tarefa(HOJE).items.push({ id: "meu", title: "2 litros de água", status: 0 });
-  c.marca(HOJE, "cafe", true); await c.rodar(); await c.rodar(); igual(c.tarefa("2026-12-31") === undefined, true); igual(c.tarefa(HOJE).items.map((i: Q) => i.title).at(-1), "2 litros de água"); igual(c.item(HOJE, 0).status, 1);
+Deno.test("ticktick: concluiu lá na mão antes de o treino chegar, não gasta outra tarefa", async () => {
+  const c = cena(); c.tarefa(HOJE).status = 2; c.treinou("2027-03-03", "A"); await c.rodar("2027-03-03"); igual(c.feitas(), [HOJE]); igual(c.ligadas.s1.tarefa, "dia-" + HOJE);
 });
-Deno.test("ticktick: mudou o combinado de uma refeição, a tarefa acompanha sem perder a marca", async () => {
-  const c = cena(); await c.rodar(); c.marca(HOJE, "tarde", true); await c.rodar(); c.plano.refeicoes.tarde = { ...c.plano.refeicoes.tarde, combinado: "fruta ou iogurte", m: 9 }; delete c.plano.refeicoes.janta; await c.rodar();
-  igual(c.tarefa(HOJE).items.map((i: Q) => [i.title.split(": ")[1], i.status]), [["com carboidrato", 0], ["com carboidrato", 0], ["fruta ou iogurte", 1]]);
+Deno.test("ticktick: mudou o dia de uma tarefa lá, a ordem dos treinos segue a data nova", async () => {
+  const c = cena(); await c.rodar(); const t = c.tarefa("2027-03-04"); t.startDate = t.dueDate = c.tarefa("2027-03-13").startDate.replace("03-13", "03-07"); await c.rodar();
+  igual(c.tarefa("2027-03-06").title[7], "B"); const d = c.tarefa("2027-03-04"); igual(d.title[7], "C"); igual(N.diaDe(Date.parse(d.startDate.replace("+0000", "Z"))), "2027-03-07", "o dia que você escolheu fica");
 });
-Deno.test("ticktick: segundo aparelho sem a base adota as tarefas que já existem", async () => {
-  const c = cena(); await c.rodar(); for (const k of Object.keys(c.base)) delete c.base[k]; c.item(HOJE, 0).status = 1; await c.rodar(); igual(c.f.tarefas.size, 7); igual(c.comeu(HOJE, "cafe"), true);
+Deno.test("ticktick: o que você escreveu na tarefa fica, e tarefa sua na lista não é tocada", async () => {
+  const c = cena(); c.f.tarefas.set("minha", { ...c.tarefa(HOJE), id: "minha", title: "Comprar luva", content: "preta" }); c.tarefa("2027-03-04").content = "levar toalha\nSupino: 3 × 8 a 12"; await c.rodar();
+  igual(c.f.tarefas.get("minha")!.title, "Comprar luva"); igual(c.tarefa("2027-03-04").content, "Remada: 2 × 8 a 12\n\nlevar toalha"); igual(await c.rodar(), 0);
 });
-Deno.test("ticktick: chave errada e lista apagada avisam", async () => {
-  const c = cena(); await c.rodar(); await falha(() => criarTickTick({ api: "http://x", chave: "x" }).listas(), ChaveTickTick); await falha(() => acharLista(c.tt, "naoexiste"), ListaSumiu);
+Deno.test("ticktick: chave errada e lista apagada avisam, e a lista Comida antiga não serve", async () => {
+  const c = cena(); await falha(() => criarTickTick({ api: "http://x", chave: "x" }).listas(), ChaveTickTick); c.f.listas = [{ id: "l", name: "Comida", closed: false }]; await falha(() => acharLista(c.tt, null), ListaSumiu);
 });
