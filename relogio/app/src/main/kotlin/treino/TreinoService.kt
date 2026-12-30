@@ -37,13 +37,14 @@ class TreinoService : Service() {
     }
 
     private suspend fun avisarNaHora(a: Andamento) {
+        app.central.mexer { x, t -> x.conferir(t) } // o tempo pode ter acabado com o app fechado
         var de = app.central.agora()
         while (true) {
             val (quando, toque) = a.proximoToque(de) ?: break
             val falta = quando - app.central.agora()
             acordado.acquire(maxOf(0, falta) + 10_000) // sem isto o relógio dorme e a vibração atrasa
             delay(maxOf(0, falta)); vibrar(toque); de = quando
-            if (toque == Toque.ACABOU_PAUSA) app.central.mexer { x, t -> x.conferir(maxOf(t, quando)) }
+            if (toque == Toque.ACABOU_PAUSA || toque == Toque.CHEGOU_NO_ALVO) app.central.mexer { x, t -> x.conferir(maxOf(t, quando)) }
         }
         if (acordado.isHeld) acordado.release()
         delay(maxOf(0, a.ultimaCoisa() + Andamento.ESQUECIDO - app.central.agora()) + 1000); app.treinador.fecharEsquecido()
@@ -52,6 +53,7 @@ class TreinoService : Service() {
     private fun vibrar(t: Toque) {
         val e = when (t) {
             Toque.FALTA_POUCO, Toque.PREPARAR -> VibrationEffect.createOneShot(70, 160)
+            Toque.TROCAR -> VibrationEffect.createWaveform(longArrayOf(0, 220, 120, 220), intArrayOf(0, 255, 0, 255), -1)
             Toque.COMECOU -> VibrationEffect.createOneShot(350, 255)
             Toque.ACABOU_PAUSA, Toque.CHEGOU_NO_ALVO -> VibrationEffect.createWaveform(longArrayOf(0, 260, 130, 260, 130, 420), intArrayOf(0, 255, 0, 255, 0, 255), -1)
         }

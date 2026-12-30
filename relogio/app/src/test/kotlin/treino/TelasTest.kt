@@ -72,12 +72,12 @@ class TelasTest {
 
     /** dois treinos A completos e um B, para ter história */
     private fun historia() { for ((dia, kg) in listOf(0 to 20.0, 7 to 22.5)) {
-        c.comecar("A", true); c.mexer { a, t -> a.comecar(300, listOf(6.0, 0.0), t) }; passar(300); c.mexer { a, t -> a.terminarContagem(t) }
-        for (k in 1..5) { c.mexer { a, _ -> a.ir(k) }; repeat(3) { serie(if (k == 1) kg else kg / 2, if (k == 1) 12.0 else 10.0 - it) } }
+        c.comecar("A", true); c.mexer { a, t -> a.pular().comecar(300, listOf(6.0, 0.0), t) }; passar(300); c.mexer { a, t -> a.terminarContagem(t) }
+        for (k in 2..6) { c.mexer { a, _ -> a.ir(k) }; repeat(3) { serie(if (k == 2) kg else kg / 2, if (k == 2) 12.0 else 10.0 - it) } }
         c.batimento(hora - 60_000, 131); c.batimento(hora - 30_000, 152); c.calorias(312); c.terminar(); passar(86400 * 7 - 2300)
     } }
 
-    private fun treino(a: Andamento? = c.andamento.value, pagina: Int = 1, bpm: Int = 128, ambiente: Boolean = false, corpo: Corpo = Corpo(bpm, true)) = foto(nomeDaFoto, pagina == 0) { TelaTreino(a!!, c.sessoes.value, corpo, c.medidas(), 192, hora, ambiente, Maos(), pagina) }
+    private fun treino(a: Andamento? = c.andamento.value, pagina: Int = 1, bpm: Int = 128, ambiente: Boolean = false, corpo: Corpo = Corpo(bpm, true)) = foto(nomeDaFoto, pagina == 0) { TelaTreino(a!!, c.sessoes.value, corpo, c.medidas(), 192, hora, ambiente, Maos(), pagina, 2) }
     private var nomeDaFoto = ""
 
     private fun todas() {
@@ -90,6 +90,7 @@ class TelasTest {
         foto("24-peso") { TelaAcertar("Peso", Campo("kg", .5, .1, 25.0, 300.0), 102.5) {} }; foto("25-altura") { TelaAcertar("Altura", Campo("cm", 1.0, 1.0, 100.0, 230.0), 178.0) {} }
         foto("03-nuvem", true) { TelaNuvem(Envio(false), {}, {}) }
         c.comecar("A", true)
+        alongamento()
         nomeDaFoto = "04-esteira-antes"; treino()
         c.mexer { a, t -> a.comecar(300, listOf(6.5, 2.0), t) }; passar(134); nomeDaFoto = "05-esteira"; treino()
         passar(170); c.mexer { a, t -> a.terminarContagem(t) }
@@ -113,6 +114,7 @@ class TelasTest {
         for ((id, ex) in c.plano.value.exercicios) {
             c.mexer { a, _ -> a.incluir(id, c.plano.value, c.sessoes.value) }; nomeDaFoto = "todos-$id"; treino()
             if (ex.tipo == "carga" || ex.tipo == "corpo") { c.mexer { a, t -> a.fazerSerie(if (ex.tipo == "carga") 102.5 else null, 12.0, t) }; nomeDaFoto = "todos-$id-pausa"; treino(); c.mexer { a, t -> a.pularDescanso(t) }; nomeDaFoto = "todos-$id-2"; treino() }
+            else if (ex.alongar) for (k in ex.etapas.indices) { if (k == 0) c.mexer { a, t -> a.comecar(ex.segAlong, null, t) }; passar(1); nomeDaFoto = "todos-$id-$k"; treino(); c.mexer { a, t -> a.proximaPosicao(t) } }
             else { c.mexer { a, t -> a.comecar(5400, if (ex.cardio) if (ex.porDist) null else (if (ex.porNivel) listOf(12.0) else listOf(10.5, 12.5)) else null, t) }; passar(3700); nomeDaFoto = "todos-$id-contando"; treino(); c.mexer { a, t -> a.terminarContagem(t).pularDescanso(t) } }
         }
         c.mexer { a, _ -> a.ir(0).maquina("Smith da parede do fundo") }; nomeDaFoto = "21-carga-alta"; c.mexer { a, _ -> a.ir(a.itens.indexOfFirst { it.plano.ex == "leg-press" }) }; treino()
@@ -124,6 +126,13 @@ class TelasTest {
         val p = c.plano.value.bruto; val r = p["refeicoes"]!!.jsonObject
         val avisos = mapOf("cafe" to "08:00", "tarde" to "16:00").mapValues { (id, h) -> JsonObject(r[id]!!.jsonObject + ("aviso" to JsonPrimitive(h))) }
         Plano(JsonObject(p + ("refeicoes" to JsonObject(r + avisos))))
+    }
+    /** O alongamento guiado: antes, preparando, no meio, na última posição e com a explicação na página do lado. */
+    private fun alongamento() {
+        nomeDaFoto = "30-alongar"; treino(); val l = c.andamento.value!!.item!!.ex.etapas
+        c.mexer { a, t -> a.comecar(l.last().fim, null, t, 5) }; passar(2); nomeDaFoto = "31-alongar-prepare"; treino()
+        for (k in l.indices) { passar(if (k == 0) 13 else 0); nomeDaFoto = if (k == 4) "32-alongando" else if (k == l.lastIndex) "33-alongando-ultima" else "todos-along-$k"; treino(); if (k == 4) { nomeDaFoto = "34-alongando-controles"; treino(pagina = 0); nomeDaFoto = "35-alongando-apagada"; treino(ambiente = true) }; c.mexer { a, t -> a.proximaPosicao(t) } }
+        assertEquals("acabou e foi para a esteira", 1, c.andamento.value!!.atual)
     }
     /** O recado do site no relógio e a corrida de distância fixa: antes, correndo, chegando cedo demais e com a tela em descanso. */
     private fun percurso() {

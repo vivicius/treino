@@ -15,11 +15,11 @@ class CentralTest {
 
     @Test fun `treino inteiro sobrevive a fechar o app no meio`() {
         var c = abrir(); assertEquals(3, c.plano.value.treinos.size); assertTrue(!c.envio.value.falta, "o plano de fábrica não conta como mudança")
-        c.comecar("A", true); c.mexer { a, t -> a.ir(1).fazerSerie(20.0, 10.0, t) }; hora += 61_000
+        c.comecar("A", true); c.mexer { a, t -> a.ir(2).fazerSerie(20.0, 10.0, t) }; hora += 61_000
         c.batimento(hora, 120); c.calorias(30); hora += 61_000; c.batimento(hora, 140)
 
         c = abrir() // o relógio reiniciou
-        val a = assertNotNull(c.andamento.value); assertEquals(1, a.feitas); assertEquals(1, a.atual)
+        val a = assertNotNull(c.andamento.value); assertEquals(1, a.feitas); assertEquals(2, a.atual)
         assertEquals(30, c.medidas().kcalTotal); assertEquals(140, c.medidas().pulso.max)
         c.medirDeNovo(); c.calorias(12); c.mexer { x, t -> x.conferir(t).fazerSerie(20.0, 9.0, t) }; hora += 60_000
         val id = assertNotNull(c.terminar()); val s = assertNotNull(c.sessao(id))
@@ -32,11 +32,11 @@ class CentralTest {
     @Test fun `treino sem nada anotado some`() { val c = abrir(); c.comecar("A", false); assertNull(c.terminar()); assertTrue(c.sujos().isEmpty()); assertNull(c.andamento.value) }
 
     @Test fun `treino esquecido aberto fecha na ultima serie`() {
-        val c = abrir(); val ini = hora; c.comecar("A", true); hora += 60_000; c.batimento(hora, 120); c.mexer { a, t -> a.ir(1).fazerSerie(20.0, 10.0, t) }
+        val c = abrir(); val ini = hora; c.comecar("A", true); hora += 60_000; c.batimento(hora, 120); c.mexer { a, t -> a.ir(2).fazerSerie(20.0, 10.0, t) }
         hora += 90 * 60_000; c.batimento(hora, 70); assertFalse(c.andamento.value!!.esquecido(hora)); hora += 31 * 60_000; assertTrue(c.andamento.value!!.esquecido(hora))
         val s = c.sessao(c.terminar()!!)!!; assertEquals(ini + 60_000, s.fim); assertEquals(120, s.fc!!.med); assertEquals(5, s.fc!!.serie.size); assertEquals(hora, s.m)
         // na esteira, vale até o tempo combinado
-        c.comecar("A", false); c.mexer { a, t -> a.comecar(300, listOf(6.0, 0.0), t) }; hora += 60 * 60_000; assertFalse(c.andamento.value!!.esquecido(hora)); hora += 66 * 60_000
+        c.comecar("A", false); c.mexer { a, t -> a.ir(1).comecar(300, listOf(6.0, 0.0), t) }; hora += 60 * 60_000; assertFalse(c.andamento.value!!.esquecido(hora)); hora += 66 * 60_000
         assertEquals(300, c.sessao(c.terminar()!!)!!.itens.single().series.single().seg)
     }
 
@@ -72,10 +72,15 @@ class CentralTest {
     }
 
     @Test fun `a proxima serie ja vem com o peso certo`() {
-        val c = abrir(); fun treinar(vararg s: Pair<Double, Double>) { c.comecar("A", false); c.mexer { a, _ -> a.ir(1) }; s.forEach { (kg, r) -> hora += 100_000; c.mexer { a, t -> a.ir(1).fazerSerie(kg, r, t) } }; c.terminar(); hora += 3 * 86_400_000L - 400_000 }
-        treinar(10.0 to 12.0, 12.0 to 10.0, 14.0 to 8.0); c.comecar("A", false); c.mexer { a, _ -> a.ir(1) }
-        fun prox() = c.andamento.value!!.itens[1].proxima(c.sessoes.value).let { it.kg to it.reps }
+        val c = abrir(); fun treinar(vararg s: Pair<Double, Double>) { c.comecar("A", false); c.mexer { a, _ -> a.ir(2) }; s.forEach { (kg, r) -> hora += 100_000; c.mexer { a, t -> a.ir(2).fazerSerie(kg, r, t) } }; c.terminar(); hora += 3 * 86_400_000L - 400_000 }
+        treinar(10.0 to 12.0, 12.0 to 10.0, 14.0 to 8.0); c.comecar("A", false); c.mexer { a, _ -> a.ir(2) }
+        fun prox() = c.andamento.value!!.itens[2].proxima(c.sessoes.value).let { it.kg to it.reps }
         assertEquals(10.0 to 12.0, prox()); c.mexer { a, t -> a.fazerSerie(10.0, 12.0, t) }; assertEquals(12.0 to 10.0, prox(), "seguiu a escadinha da última vez")
         c.mexer { a, t -> a.fazerSerie(20.0, 6.0, t) }; assertEquals(20.0 to 8.0, prox(), "mudou a carga hoje, a próxima acompanha")
+    }
+
+    @Test fun `so alongar fica guardado mas nao conta como treino`() {
+        val c = abrir(); c.comecar("A", true); c.mexer { a, t -> a.comecar(a.item!!.ex.segAlong, null, t) }; hora += 200_000; c.mexer { a, t -> a.terminarContagem(t) }
+        assertNull(c.terminar()); assertTrue(c.sessoes.value.isEmpty()); assertTrue(c.sujos().isNotEmpty(), "vai para a nuvem"); assertEquals("A", proximoTreino(c.plano.value, c.sessoes.value, c.hoje())?.first)
     }
 }

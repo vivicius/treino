@@ -128,12 +128,12 @@ class Central(
     /** A medição parou e vai começar outra do zero: guarda o que já tinha. */
     fun medirDeNovo() = synchronized(trava) { medidas = medidas.copy(kcalAntes = medidas.kcalTotal, kcal = 0); guardarMedidas() }
 
-    /** Fecha e guarda o treino. Devolve a chave dele, ou nulo se não havia nada anotado (aí só some). */
+    /** Fecha e guarda o treino. Devolve a chave dele, ou nulo se não foi um treino: sem nada anotado some, e só alongamento fica guardado. */
     fun terminar(): String? = synchronized(trava) {
         val a = _andamento.value ?: return null
         val t = agora(); val fim = if (a.esquecido(t)) a.ultimaCoisa() else t
         val s = a.terminar(fim, medidas.pulso.fechar(a.ms(fim) / 1000), medidas.kcalTotal, fuso()).copy(m = t)
-        if (s.vale) remendar(mesDe(s.dia), "sessoes", a.id, JE.encodeToJsonElement(Sessao.serializer(), s).jsonObject)
+        if (s.temAlgo) remendar(mesDe(s.dia), "sessoes", a.id, JE.encodeToJsonElement(Sessao.serializer(), s).jsonObject)
         descartar(); if (s.vale) a.id else null
     }
     fun descartar(): Unit = synchronized(trava) { arquivo("_andamento").delete(); arquivo("_medidas").delete(); medidas = Medidas(); _andamento.value = null }

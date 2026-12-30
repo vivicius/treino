@@ -1,0 +1,16 @@
+{
+  "exercicios": {
+    "alongar": { "nome": "Alongar quadril", "grupo": "alongamento", "tipo": "tempo", "m": 0, "posicoes": [
+      { "nome": "Soltar", "seg": 90 }, { "nome": "Pombo", "seg": 50, "lados": 2, "dica": "quadril para a frente" }, { "nome": "Sem tempo", "seg": 0 }, { "nome": "Sapo", "seg": 60 }] },
+    "remada": { "nome": "Remada", "grupo": "costas", "tipo": "carga", "unid": "kg", "passo": 2, "m": 0 }
+  },
+  "etapas": [["Soltar", "", 0, 90], ["Pombo", "lado direito", 90, 140], ["Pombo", "lado esquerdo", 140, 190], ["Sapo", "", 190, 250]],
+  "sessoes": [
+    { "id": "so", "dia": "2027-03-02", "treino": "A", "ini": 0, "fim": 600000, "itens": [{ "ex": "alongar", "nome": "Alongar quadril", "tipo": "tempo", "along": true, "series": [{ "seg": 250 }] }] },
+    { "id": "inteiro", "dia": "2027-03-04", "treino": "A", "ini": 1000000, "fim": 1600000, "itens": [
+      { "ex": "alongar", "nome": "Alongar quadril", "tipo": "tempo", "along": true, "series": [{ "seg": 300 }] },
+      { "ex": "remada", "nome": "Remada", "tipo": "carga", "unid": "kg", "series": [{ "kg": 20, "reps": 10 }] }] }
+  ],
+  "vale": { "so": false, "inteiro": true },
+  "resumo": { "so": [0, 4], "inteiro": [1, 5] }
+}

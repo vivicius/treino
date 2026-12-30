@@ -44,12 +44,24 @@ fun sugestao(item: ItemPlano, ex: Exercicio, ult: Ultima?, i: Int = 0): Sugestao
     return when (ex.tipo) {
         "carga" -> Sugestao(kg = if (u != null) u.kg else item.kg, reps = if (u != null) u.reps else item.repsMin)
         "corpo" -> Sugestao(reps = if (u != null) u.reps else item.repsMin)
-        "tempo" -> Sugestao(seg = item.seg ?: 30)
+        "tempo" -> Sugestao(seg = if (ex.alongar) ex.segAlong else item.seg ?: 30)
         else -> if (ex.porDist) Sugestao() else Sugestao(min = item.min ?: 10.0, ritmo = ritmo(ult?.series?.lastOrNull()) ?: if (ex.porNivel) listOf(item.nivel ?: 5.0) else listOf(item.vel ?: 6.0, item.inc ?: 0.0))
     }
 }
 
 /** Fechou o topo das repetições em todas as séries: dá a carga seguinte. */
+/** Um lado de uma posição, com o segundo em que começa e acaba. A mesma conta do site. */
+class Etapa(val nome: String, val lado: String, val dica: String, val ini: Int, val fim: Int)
+val Exercicio.etapas: List<Etapa> get() {
+    var t = 0
+    return posicoes.filter { it.seg > 0 }.flatMap { p -> (if (p.lados == 2) listOf("lado direito", "lado esquerdo") else listOf("")).map { Etapa(p.nome, it, p.dica, t, t + p.seg).also { e -> t = e.fim } } }
+}
+val Exercicio.segAlong get() = etapas.lastOrNull()?.fim ?: 0
+/** A etapa que está valendo depois de tantos milésimos. Passou do fim: continua na última. */
+fun List<Etapa>.em(ms: Long) = indexOfFirst { ms < it.fim * 1000L }.let { if (it < 0) lastIndex else it }
+
+fun sobraTxt(n: Int) = if (n > 0) "pare com $n sobrando" else "vá até não dar mais"
+
 fun podeSubir(item: ItemPlano, ex: Exercicio, ult: Ultima?): Double? {
     val topo = item.repsMax ?: return null
     if (ex.tipo != "carga" || ult == null || ult.series.size < (item.series ?: 1)) return null
@@ -63,6 +75,7 @@ fun resumo(s: Sessao): Resumo {
     var series = 0; var volume = 0.0; var cardio = 0; var km = 0.0
     for (i in s.itens) for (x in i.series) {
         if (i.tipo == "cardio") { cardio += x.seg ?: 0; km += x.km ?: 0.0; continue }
+        if (i.along == true) continue
         series++; if (i.tipo == "carga" && i.unid != "placa") volume += (x.kg ?: 0.0) * (x.reps ?: 0.0)
     }
     return Resumo(maxOf(0, ((s.fim - s.ini) / 60000.0 - (s.pausa ?: 0) / 60.0).roundToInt()), series, volume.roundToInt(), (cardio / 60.0).roundToInt(), arred(km))
@@ -86,7 +99,7 @@ class Recorde(val item: ItemFeito, val serie: Serie, val antes: Serie)
 fun recordes(sessoes: List<Sessao>, sessao: Sessao): List<Recorde> {
     val antes = sessoes.filter { it.vale && it.ini < sessao.ini }
     fun doMesmo(s: Sessao, i: ItemFeito) = s.itens.filter { it.ex == i.ex && (it.maq ?: "") == (i.maq ?: "") && (it.dist ?: 0.0) == (i.dist ?: 0.0) }.flatMap { it.series }
-    return sessao.itens.filter { it.series.isNotEmpty() }.distinctBy { it.ex + "|" + (it.maq ?: "") }.mapNotNull { i ->
+    return sessao.itens.filter { it.along != true && it.series.isNotEmpty() }.distinctBy { it.ex + "|" + (it.maq ?: "") }.mapNotNull { i ->
         val tipo = if (i.dist != null) PERCURSO else i.tipo
         val velho = melhorSerie(tipo, antes.flatMap { doMesmo(it, i) }); val novo = melhorSerie(tipo, doMesmo(sessao, i))
         if (velho != null && novo != null && (tipo != "cardio" || (novo.km ?: 0.0) >= 1) && porMarca.compare(marca(tipo, novo), marca(tipo, velho)) > 0) Recorde(i, novo, velho) else null

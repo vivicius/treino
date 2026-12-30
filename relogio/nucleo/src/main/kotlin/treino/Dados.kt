@@ -22,16 +22,22 @@ object NumeroLimpo : KSerializer<Double> {
 }
 typealias Num = @Serializable(with = NumeroLimpo::class) Double
 
+/** Uma posição do alongamento. lados 2: o tempo vale para cada lado. */
+@Serializable
+data class Posicao(val nome: String, val seg: Int = 0, val lados: Int = 1, val dica: String = "")
+
 @Serializable
 data class Exercicio(
     val nome: String, val grupo: String = "", val tipo: String = "carga", val unid: String = "kg", val passo: Num = 2.5,
-    val maqs: List<String> = emptyList(), val campos: List<String> = emptyList(), val km: Num? = null, val m: Long = 0, val del: Boolean = false,
+    val maqs: List<String> = emptyList(), val campos: List<String> = emptyList(), val km: Num? = null, val posicoes: List<Posicao> = emptyList(), val m: Long = 0, val del: Boolean = false,
 ) {
     val cardio get() = tipo == "cardio"
     /** Percurso de distância fixa: só o tempo muda. */
     val porDist get() = cardio && campos.firstOrNull() == "dist"
     val percurso get() = km ?: 1.0
     val porNivel get() = campos.firstOrNull() == "nivel"
+    /** Alongamento guiado: um exercício por tempo com várias posições. */
+    val alongar get() = posicoes.any { it.seg > 0 }
 }
 
 @Serializable
@@ -61,9 +67,9 @@ data class Refeicao(val nome: String, val combinado: String = "", val ordem: Num
 @Serializable
 data class Comida(val d: String, val r: String, val ok: Boolean, val nota: String? = null, val m: Long, val del: Boolean = false)
 
-/** Um trecho do plano: a meta da semana, o máximo de séries e se os treinos recomeçam do primeiro. Vale a última que já começou. */
+/** Um trecho do plano: a meta da semana, o máximo de séries, se os treinos recomeçam do primeiro e quantas repetições deixar sobrando. Vale a última que já começou. */
 @Serializable
-data class Fase(val de: String, val meta: Int? = null, val series: Int? = null, val zera: Boolean = false)
+data class Fase(val de: String, val meta: Int? = null, val series: Int? = null, val zera: Boolean = false, val sobra: Int? = null)
 
 @Serializable
 data class PesoDoDia(val d: String, val kg: Num, val m: Long = 0, val del: Boolean = false)
@@ -77,7 +83,7 @@ data class Serie(
 @Serializable
 data class ItemFeito(
     val ex: String, val nome: String = "", val tipo: String = "carga", val unid: String? = null, val maq: String? = null,
-    val series: List<Serie> = emptyList(), val esf: Int? = null, val nota: String? = null, val dist: Num? = null,
+    val series: List<Serie> = emptyList(), val esf: Int? = null, val nota: String? = null, val dist: Num? = null, val along: Boolean? = null,
 )
 
 @Serializable
@@ -89,7 +95,9 @@ data class Sessao(
     val pausa: Int? = null, val fonte: String? = null, val itens: List<ItemFeito> = emptyList(), val fc: Batimentos? = null,
     val kcal: Int? = null, val esf: Int? = null, val nota: String? = null, val m: Long = 0, val del: Boolean = false,
 ) {
-    val vale get() = !del && itens.any { it.series.isNotEmpty() }
+    val temAlgo get() = !del && itens.any { it.series.isNotEmpty() }
+    /** Só alongar em casa fica guardado, mas não conta como treino feito. */
+    val vale get() = !del && itens.any { it.along != true && it.series.isNotEmpty() }
 }
 
 /** O plano com tipos, lido do JSON guardado. O que estiver estragado é ignorado, não derruba o app. */
@@ -106,6 +114,7 @@ class Plano(val bruto: JsonObject) {
     /* o que vale em cada dia, igual ao site: treinos e exercícios que entram e saem, meta e séries da fase */
     private val fases: List<Fase> = (valor("fases") as? JsonArray).orEmpty().mapNotNull { runCatching { J.decodeFromJsonElement(Fase.serializer(), it) }.getOrNull() }.sortedBy { it.de }
     fun metaEm(dia: String) = maxOf(1, fases.lastOrNull { it.de <= dia && (it.meta ?: 0) > 0 }?.meta ?: ajuste("meta")?.intOrNull?.takeIf { it > 0 } ?: 3)
+    fun sobraEm(dia: String) = fases.lastOrNull { it.de <= dia && (it.sobra ?: -1) >= 0 }?.sobra
     fun zeraEm(dia: String) = fases.lastOrNull { it.zera && it.de <= dia }?.de
     fun treinosEm(dia: String): List<Pair<String, Treino>> {
         val max = fases.lastOrNull { it.de <= dia }?.series ?: 0

@@ -70,21 +70,21 @@ class JornadaTest {
     private fun foto(n: String) { raiz().captureRoboImage("build/telas/jornada/$n.png") }
 
     @Test fun `treino inteiro com toques`() {
-        assertTrue(ve("Treino A")); foto("1-inicio"); tocar("Treino A")
+        assertTrue(ve("Treino A")); foto("1-inicio"); treinoA()
         assertTrue(ve("Esteira")); assertEquals(listOf("ligar"), app.sensor.pedidos)
         assertEquals(TreinoService::class.java.name, shadowOf(app).nextStartedService.component!!.className)
         botao("mais", 2); tocar("Começar") // 5,5 → 6,5 km/h, de meio em meio
         assertEquals(listOf(0.0, 6.5, 0.0), a.contagem!!.trechos.last()); passar(120); coracao(131); assertTrue(ve("131")); assertTrue(ve("2:0"))
         botao("mais"); assertEquals(7.0, a.contagem!!.trechos.last()[1], 0.0); foto("2-esteira"); assertTrue("o anel anda", anelClaro(.2) && !anelClaro(.6)); passar(200); tocar("Parar")
-        val i = a.itens[0].series.single(); assertTrue("esteira ${i.seg}", i.seg!! in 318..330); assertTrue("km ${i.km}", i.km!! in .56..0.64)
+        val i = a.itens[1].series.single(); assertTrue("esteira ${i.seg}", i.seg!! in 318..330); assertTrue("km ${i.km}", i.km!! in .56..0.64)
 
         assertTrue(ve("Supino reto")); assertNull(a.descanso) // da esteira vai direto, sem pausa
         numero("kg"); botao("mais", 4) // sem carga ainda: 0 → 10 kg
-        tocar("Feito"); assertEquals(10.0, a.itens[1].series.single().kg!!, 0.0); assertNotNull(a.descanso); assertTrue(ve("fiz 10 kg")); foto("3-pausa")
+        tocar("Feito"); assertEquals(10.0, a.itens[2].series.single().kg!!, 0.0); assertNotNull(a.descanso); assertTrue(ve("fiz 10 kg")); foto("3-pausa")
         assertTrue(anelClaro(.8)); passar(60); assertTrue("o anel da pausa esvazia", anelClaro(.1) && !anelClaro(.6)); foto("3-pausa-fim")
         val fim = a.descanso!!.fim; botao("mais 15 segundos"); assertEquals(fim + 15_000, a.descanso!!.fim); tocar("Pular"); assertNull(a.descanso)
         tocar("Feito"); tela.onNode(hasText("fiz 10 kg", substring = true)).performClick(); assentar() // errei: corrige
-        assertEquals(1, a.itens[1].series.size); numero("kg"); botao("mais"); tocar("Feito"); assertEquals(12.5, a.itens[1].series.last().kg!!, 0.0)
+        assertEquals(1, a.itens[2].series.size); numero("kg"); botao("mais"); tocar("Feito"); assertEquals(12.5, a.itens[2].series.last().kg!!, 0.0)
 
         lado(false); assertTrue("controles", ve("Pausar")); tocar("Pausar"); assertTrue(a.pausado); assertTrue("pausar" in app.sensor.pedidos)
         val antes = a.ms(app.hora()); passar(300); assertEquals(antes, a.ms(app.hora())); tocar("Continuar"); assertFalse(a.pausado); assertTrue("retomar" in app.sensor.pedidos)
@@ -99,6 +99,20 @@ class JornadaTest {
         System.getenv("NUVEM_FALSA")?.let { base -> // com a nuvem de mentira ligada, manda e confere
             app.central.marcarComida("almoco"); assertTrue(app.central.sincronizarJa(Nuvem("chave-de-teste", base))); assertFalse(app.central.envio.value.falta)
         }
+    }
+
+    /** Abre o Treino A pulando o alongamento. */
+    private fun treinoA() { tocar("Treino A"); assertTrue(ve("Alongar")); tocar("pular hoje"); assertTrue(a.itens[0].pulado) }
+
+    @Test fun `alongamento guiado troca e termina sozinho`() {
+        tocar("Treino A"); foto("8-alongar"); val l = a.item!!.ex.etapas; val s = Robolectric.buildService(TreinoService::class.java, Intent(app, TreinoService::class.java)).create().startCommand(0, 1); assentar()
+        val vibra = shadowOf(s.get().getSystemService(VibratorManager::class.java).defaultVibrator)
+        tocar("Começar"); assertTrue("prepare", ve("prepare")); assertTrue(l[0].nome, ve(l[0].nome)); passar(6); assertTrue("diz a próxima", ve("depois: ${l[1].nome.lowercase()}")); tocar("Próxima"); assertTrue("adiantou", ve(l[1].nome) && ve("lado direito")); assertTrue("o outro lado", ve("depois: lado esquerdo")); foto("9-alongando")
+        val zero = a.contagem!!.desde!! - a.contagem!!.acum; fun ate(seg: Double) { while (app.hora() < zero + seg * 1000) shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(250)); tela.mainClock.advanceTimeBy(1500); assentar() }
+        ate(l[1].fim - 2.0); assertFalse(vibra.isVibrating); ate(l[1].fim + .1); assertTrue("vibra na troca", vibra.isVibrating); assertTrue(ve("lado esquerdo")); lado(false); assertTrue("explica a posição", ve(l[2].dica.drop(1).take(20))); foto("10-alongando-controles"); lado(true)
+        ate(l.last().fim + 1.0); assertNull("termina sem tocar em nada", a.contagem); val feito = a.itens[0].series.single().seg!!; assertTrue("sem o que foi adiantado: $feito", feito in l.last().fim - l[0].fim..l.last().fim - l[0].fim + 12)
+        assertTrue(ve("Esteira")); assertNull(a.descanso); lado(false); tocar("Terminar treino", rola = true); tocar("Terminar e guardar", rola = true); passar(3)
+        assertTrue("só alongou: o A continua sendo o próximo", ve("Treino A")); assertTrue(app.central.sessoes.value.isEmpty()); assertTrue("mas fica guardado", app.central.sujos().isNotEmpty()); s.destroy()
     }
 
     /** O plano que viria do site, com o que o de fábrica não tem. */
@@ -134,26 +148,26 @@ class JornadaTest {
     }
 
     @Test fun `toques rapidos no mais contam todos`() {
-        tocar("Treino A"); val b = tela.onNode(hasContentDescription("mais") and hasClickAction())
+        treinoA(); val b = tela.onNode(hasContentDescription("mais") and hasClickAction())
         repeat(4) { b.performClick() }; assentar()
         tocar("Começar"); assertEquals(7.5, a.contagem!!.trechos.last()[1], 0.0) // a ficha manda 5,5
     }
 
     @Test fun `outro app medindo`() {
-        app.sensor.outro = true; tocar("Treino A"); assertTrue(ve("Outro app está medindo")); tocar("Só anotar", rola = true)
+        app.sensor.outro = true; tocar("Treino A"); assertTrue(ve("Outro app está medindo")); tocar("Só anotar", rola = true); tocar("pular hoje")
         assertFalse(a.medir); assertTrue(app.sensor.pedidos.isEmpty()); assertTrue(ve("Esteira"))
         lado(true); assertTrue("dá para medir depois", ve("Medir")); app.sensor.outro = false; tocar("Medir"); assertEquals(listOf("ligar"), app.sensor.pedidos)
         coracao(99); assertTrue(ve("99")); app.sensor.ouvir!!.parou("outro app assumiu a medição"); assentar(); assertTrue(ve("outro app assumiu"))
     }
 
     @Test fun `sensor sem autorizacao nao impede o treino`() {
-        app.sensor.falha = "sem autorização"; tocar("Treino A"); assertTrue(ve("Esteira")); lado(true); assertTrue(ve("sem autorização"))
+        app.sensor.falha = "sem autorização"; treinoA(); assertTrue(ve("Esteira")); lado(true); assertTrue(ve("sem autorização"))
     }
 
     @Test fun `voltar com o dedo nao perde o treino`() {
-        tocar("Treino A"); lado(false); assertTrue(ve("Pausar")); sair(); assertTrue("início com o treino aberto", ve("Voltar ao treino")); assertNotNull(app.central.andamento.value)
+        treinoA(); lado(false); assertTrue(ve("Pausar")); sair(); assertTrue("início com o treino aberto", ve("Voltar ao treino")); assertNotNull(app.central.andamento.value)
         tocar("Voltar ao treino"); assertTrue(ve("Esteira"))
-        lado(false); tocar("Exercícios"); assertTrue(ve("Supino reto")); tocar("Supino reto"); assertTrue(ve("Feito") || ve("Pausar")); assertEquals(1, a.atual)
+        lado(false); tocar("Exercícios"); tocar("Supino reto", rola = true); assertTrue(ve("Feito") || ve("Pausar")); assertEquals(2, a.atual)
     }
 
     @Test fun `comida, nuvem e chave`() {
@@ -163,10 +177,10 @@ class JornadaTest {
     }
 
     @Test fun `servico vibra na hora e fecha treino esquecido`() {
-        tocar("Treino A"); val s = Robolectric.buildService(TreinoService::class.java, Intent(app, TreinoService::class.java)).create().startCommand(0, 1); assentar()
+        treinoA(); val s = Robolectric.buildService(TreinoService::class.java, Intent(app, TreinoService::class.java)).create().startCommand(0, 1); assentar()
         val n = shadowOf(s.get()).lastForegroundNotification; assertNotNull(n); assertEquals("Treino A", n.extras.getString("android.title"))
         val vibra = shadowOf(s.get().getSystemService(VibratorManager::class.java).defaultVibrator)
-        app.central.mexer { x, t -> x.ir(1).fazerSerie(20.0, 10.0, t) }; assertFalse(vibra.isVibrating)
+        app.central.mexer { x, t -> x.ir(2).fazerSerie(20.0, 10.0, t) }; assertFalse(vibra.isVibrating)
         val fim = a.descanso!!.fim; fun ate(ms: Long) { while (fim - app.hora() > ms) { shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(250)) }; assentar() }
         ate(11_000); assertNull("cedo demais", vibra.pattern); ate(9_900); assertTrue("faltam 10 s", vibra.isVibrating || vibra.milliseconds == 70L || vibra.pattern != null)
         ate(-100); assertTrue("acabou a pausa", vibra.isVibrating); assertNull(a.descanso)

@@ -33,9 +33,9 @@ data class ItemVivo(
 @Serializable
 data class Descanso(val ini: Long, val fim: Long)
 
-/** Relógio da esteira ou da prancha. trechos: [segundo em que começou, velocidade, inclinação] ou [segundo, nível]. */
+/** Relógio da esteira, da prancha ou do alongamento. pulou: o que foi adiantado no alongamento. trechos: [segundo em que começou, velocidade, inclinação] ou [segundo, nível]. */
 @Serializable
-data class Contagem(val desde: Long? = null, val acum: Long = 0, val alvo: Int = 0, val trechos: List<List<Num>> = emptyList()) {
+data class Contagem(val desde: Long? = null, val acum: Long = 0, val alvo: Int = 0, val trechos: List<List<Num>> = emptyList(), val pulou: Long = 0) {
     fun ms(agora: Long) = acum + if (desde != null) agora - desde else 0
     fun seg(agora: Long) = maxOf(0L, ms(agora)) / 1000
     /** segundos que faltam para começar (a prancha dá um tempo para se ajeitar) */
@@ -58,6 +58,7 @@ data class Andamento(
     val pausado get() = pausadoEm != null
     val acabou get() = itens.all { it.feito }
     val feitas get() = itens.sumOf { it.series.size }
+    val seriesFeitas get() = itens.filter { !it.ex.alongar }.sumOf { it.series.size }
     fun ms(agora: Long) = maxOf(0L, (pausadoEm ?: agora) - ini - pausaMs)
 
     private fun trocar(i: Int, f: (ItemVivo) -> ItemVivo) = copy(itens = itens.mapIndexed { k, x -> if (k == i) f(x) else x })
@@ -68,8 +69,8 @@ data class Andamento(
         val i = item ?: return this
         val feito = trocar(atual) { it.copy(series = it.series + s.copy(t = agora, desc = medida(agora)?.takeIf { d -> d > 0 }), pulado = false) }
         val prox = if (!feito.itens[atual].feito) atual else feito.pendente(atual)
-        // esteira não pede pausa, nem antes nem depois
-        val seg = if (prox == null || i.ex.cardio || itens[prox].ex.cardio) 0 else i.plano.desc ?: 60
+        // esteira e alongamento não pedem pausa, nem antes nem depois
+        val seg = if (prox == null || i.ex.cardio || i.ex.alongar || itens[prox].ex.cardio) 0 else i.plano.desc ?: 60
         return feito.copy(atual = prox ?: atual, contagem = null, pausaAntes = null, descanso = if (seg > 0) Descanso(agora, agora + seg * 1000L) else null)
     }
 
@@ -89,8 +90,9 @@ data class Andamento(
         return trocar(dono) { it.copy(plano = it.plano.copy(desc = maxOf(5, (it.plano.desc ?: 60) + seg))) }.copy(descanso = d.copy(fim = fim))
     }
     fun pularDescanso(agora: Long) = if (descanso == null) this else copy(descanso = null, pausaAntes = medida(agora))
-    /** Chamada de tempos em tempos: fecha a pausa quando o tempo acaba. */
-    fun conferir(agora: Long) = if (descanso != null && !pausado && agora >= descanso.fim) pularDescanso(agora) else this
+    /** Chamada de tempos em tempos: fecha a pausa, e o alongamento, quando o tempo acaba. */
+    fun conferir(agora: Long) = if (pausado) this else if (descanso != null && agora >= descanso.fim) pularDescanso(agora)
+        else if (contagem != null && item?.ex?.alongar == true && contagem.ms(agora) >= contagem.alvo * 1000L) terminarContagem(agora) else this
 
     fun ir(i: Int) = if (i !in itens.indices || contagem != null) this else trocar(i) { it.copy(pulado = false) }.copy(atual = i)
     fun pular(): Andamento { val f = trocar(atual) { it.copy(pulado = true) }; return f.copy(atual = f.pendente(atual) ?: atual, descanso = null, contagem = null, pausaAntes = null) }
@@ -109,10 +111,17 @@ data class Andamento(
         val junto = if (l.size > 1 && l[l.size - 2].drop(1) == novo) l.dropLast(1) else l
         return copy(contagem = c.copy(trechos = junto))
     }
+    /** Adianta para a próxima posição do alongamento. Na última, termina. */
+    fun proximaPosicao(agora: Long): Andamento {
+        val c = contagem ?: return this; val l = item?.ex?.etapas.orEmpty(); val ms = c.ms(agora); val k = l.em(ms)
+        if (k >= l.lastIndex) return terminarContagem(agora)
+        val falta = l[k].fim * 1000L - ms; return copy(contagem = c.copy(acum = c.acum + falta, pulou = c.pulou + falta))
+    }
     fun cancelarContagem() = copy(contagem = null)
     fun terminarContagem(agora: Long): Andamento {
         val c = contagem ?: return this; val i = item ?: return this
         var seg = c.seg(agora).toInt(); if (seg < 1) return cancelarContagem()
+        if (i.ex.alongar) { seg = minOf(seg, c.alvo) - (c.pulou / 1000).toInt(); return if (seg < 1) cancelarContagem() else registrar(Serie(seg = seg), agora) }
         if (i.ex.tipo == "tempo" && seg in c.alvo..c.alvo + 5) seg = c.alvo // uns segundos até conseguir tocar na tela
         if (!i.ex.cardio) return registrar(Serie(seg = seg), agora)
         if (i.ex.porDist) return registrar(Serie(seg = seg, km = i.ex.percurso), agora)
@@ -139,7 +148,7 @@ data class Andamento(
             dia = diaDe(ini, fuso), treino = treino, nome = nome, cor = cor, ini = ini, fim = x.pausadoEm ?: agora,
             pausa = (pausaMs / 1000).toInt().takeIf { it > 0 }, fonte = "relogio", fc = fc, kcal = kcal?.takeIf { it > 0 }, esf = esf, nota = nota?.trim()?.ifEmpty { null }, m = agora,
             itens = x.itens.filter { it.series.isNotEmpty() || it.nota != null }.map {
-                ItemFeito(it.plano.ex, it.ex.nome, it.ex.tipo, it.ex.unid.takeIf { _ -> it.ex.tipo == "carga" }, it.maq.ifEmpty { null }, it.series, it.esf, it.nota, it.ex.percurso.takeIf { _ -> it.ex.porDist })
+                ItemFeito(it.plano.ex, it.ex.nome, it.ex.tipo, it.ex.unid.takeIf { _ -> it.ex.tipo == "carga" }, it.maq.ifEmpty { null }, it.series, it.esf, it.nota, it.ex.percurso.takeIf { _ -> it.ex.porDist }, true.takeIf { _ -> it.ex.alongar })
             },
         )
     }
@@ -165,7 +174,7 @@ data class Andamento(
         val vez = itens.count { it.plano.ex == id }; val em = if (itens.isEmpty()) 0 else atual + 1
         val p = when (ex.tipo) {
             "cardio" -> ItemPlano(id, min = 10.0)
-            "tempo" -> ItemPlano(id, series = 3, seg = 30, desc = 45)
+            "tempo" -> if (ex.alongar) ItemPlano(id, series = 1, desc = 0) else ItemPlano(id, series = 3, seg = 30, desc = 45)
             else -> ItemPlano(id, series = 3, reps = JsonArray(listOf(JsonPrimitive(8), JsonPrimitive(12))), desc = 60)
         }
         return copy(itens = itens.take(em) + ItemVivo(p, ex, maquinaDe(ex, id, sessoes, vez), vez) + itens.drop(em), atual = em)
@@ -190,7 +199,7 @@ class Pulso(val passo: Int = 15, val soma: MutableList<Int> = mutableListOf(), v
 }
 
 /** Quando o relógio deve vibrar. */
-enum class Toque { FALTA_POUCO, ACABOU_PAUSA, PREPARAR, COMECOU, CHEGOU_NO_ALVO }
+enum class Toque { FALTA_POUCO, ACABOU_PAUSA, PREPARAR, COMECOU, TROCAR, CHEGOU_NO_ALVO }
 
 /** O próximo aviso depois de "agora", ou nulo se não há nada correndo. */
 fun Andamento.proximoToque(agora: Long): Pair<Long, Toque>? {
@@ -204,6 +213,7 @@ fun Andamento.proximoToque(agora: Long): Pair<Long, Toque>? {
         val zero = desde - contagem.acum // hora em que a contagem passa por 0:00
         for (s in 3 downTo 1) l += zero - s * 1000L to Toque.PREPARAR
         l += zero to Toque.COMECOU
+        for (e in item?.ex?.etapas.orEmpty().dropLast(1)) l += zero + e.fim * 1000L to Toque.TROCAR
         if (contagem.alvo > 0) l += zero + contagem.alvo * 1000L to Toque.CHEGOU_NO_ALVO
     }
     // sem tempo para se preparar (esteira) não precisa avisar que começou: foi você quem tocou

@@ -113,4 +113,13 @@ class ContasTest {
         assertEquals("52,5 kg × 7", serieTxt("carga", Serie(kg = 52.5, reps = 7.0), "kg")); assertEquals("3 pl × 8", serieTxt("carga", Serie(kg = 3.0, reps = 8.0), "placa"))
         assertEquals("15:05 · 1,9 km", serieTxt("cardio", Serie(seg = 905, km = 1.9), null)); assertEquals("1:02:05", relogio(3725))
     }
+
+    /* os mesmos casos do site, em alongar.json */
+    @Test fun `alongamento, igual ao site`() {
+        val g = ler("alongar.json").jsonObject; val p = Plano(g); val ex = p.exercicios["alongar"]!!; val s = g["sessoes"]!!.jsonArray.map { J.decodeFromJsonElement(Sessao.serializer(), it) to it.jsonObject.txt("id")!! }
+        assertEquals(g["etapas"]!!.jsonArray.map { e -> e.jsonArray.map { it.jsonPrimitive.content } }, ex.etapas.map { listOf(it.nome, it.lado, "${it.ini}", "${it.fim}") }); assertEquals(250, sugestao(ItemPlano("alongar", seg = 30), ex, null).seg)
+        for ((x, id) in s) { assertEquals(g["vale"]!!.jsonObject[id]!!.jsonPrimitive.boolean, x.vale, id); assertTrue(x.temAlgo); assertEquals(g["resumo"]!!.jsonObject[id]!!.jsonArray[0].jsonPrimitive.int, resumo(x).series, id) }
+        assertTrue(recordes(s.map { it.first }, s[1].first).isEmpty())
+        for ((dia, n) in d["sobras"]!!.jsonObject) assertEquals((n as JsonPrimitive).intOrNull, datado.sobraEm(dia), dia)
+    }
 }

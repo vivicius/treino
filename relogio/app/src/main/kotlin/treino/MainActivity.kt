@@ -85,7 +85,7 @@ fun Raiz(app: App, ambiente: Boolean, minuto: Int = 0, pedido: Tela? = null, ate
     // o treino pode acabar sem passar por aqui (ficou esquecido aberto): sai das telas dele
     LaunchedEffect(andamento == null) { if (andamento == null) pilha.removeAll { it == Tela.Treinar || it == Tela.Exercicios || it == Tela.Outro || it == Tela.Maquinas } }
 
-    val a = andamento; val base = a?.descanso?.fim ?: a?.contagem?.desde ?: a?.let { it.ini + it.pausaMs } ?: 0
+    val a = andamento; val base = a?.descanso?.fim ?: a?.contagem?.let { k -> k.desde?.minus(k.acum) } ?: a?.let { it.ini + it.pausaMs } ?: 0
     val agora = agoraVivo(c.agora, base, ambiente || a == null || a.pausado, minuto)
     val comentar = ditado("Comentário") { t -> val fim = pilha.last() as? Tela.Fim; if (fim != null) c.comoFoi(fim.id, nota = t) else c.mexer { x, _ -> x.anotar(t) } }
     val escreverChave = ditado("Chave da nuvem") { t -> chaveValida(t)?.let { app.chave = it } }
@@ -93,7 +93,7 @@ fun Raiz(app: App, ambiente: Boolean, minuto: Int = 0, pedido: Tela? = null, ate
 
     @Composable fun mostrar(t: Tela) { when (t) {
         Tela.Inicio -> TelaInicio(plano, sessoes, comida, pesos.lastOrNull(), a, envio, c.hoje(), agora, c.soCardio?.value?.nome, { id -> querer { m -> c.comecar(id, m) } }, { querer { m -> c.comecarCardio(m) } }, ::abrir)
-        Tela.Treinar -> a?.let { TelaTreino(it, sessoes, corpo, c.medidas(), plano.fcMaxima(LocalDate.now().year), agora, ambiente, maos) }
+        Tela.Treinar -> a?.let { TelaTreino(it, sessoes, corpo, c.medidas(), plano.fcMaxima(LocalDate.now().year), agora, ambiente, maos, sobra = plano.sobraEm(c.hoje())) }
         Tela.Comer -> TelaComida(plano, comida, c.hoje(), podeAvisar, { pedirAviso.launch(Manifest.permission.POST_NOTIFICATIONS) }) { c.marcarComida(it) }
         Tela.Corpo -> TelaCorpo(pesos.lastOrNull(), plano.altura, c.hoje(), ::abrir)
         Tela.Peso -> TelaAcertar("Peso", Campo("kg", .5, .1, 25.0, 300.0), pesos.lastOrNull()?.kg ?: 60.0) { c.anotarPeso(it); fechar() }

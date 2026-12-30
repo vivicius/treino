@@ -12,6 +12,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -23,6 +24,7 @@ import treino.*
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
+import kotlin.math.roundToInt
 
 /** Um número que dá para mudar na tela. passo: botões. fino: borda do relógio. */
 class Campo(val unid: String, val passo: Double, val fino: Double = passo, val min: Double = 0.0, val max: Double = 999.0)
@@ -58,7 +60,7 @@ class Maos(
 )
 
 @Composable
-fun TelaTreino(a: Andamento, sessoes: List<Sessao>, corpo: Corpo, medidas: Medidas, fcMax: Int?, agora: Long, ambiente: Boolean, maos: Maos, pagina: Int = 1) {
+fun TelaTreino(a: Andamento, sessoes: List<Sessao>, corpo: Corpo, medidas: Medidas, fcMax: Int?, agora: Long, ambiente: Boolean, maos: Maos, pagina: Int = 1, sobra: Int? = null) {
     val pag = rememberPagerState(initialPage = pagina) { 3 }
     var refazer by remember(a.id) { mutableStateOf<Serie?>(null) } // o que estava escrito na série que está sendo corrigida
     val i = a.item
@@ -68,14 +70,16 @@ fun TelaTreino(a: Andamento, sessoes: List<Sessao>, corpo: Corpo, medidas: Medid
     val feito: (Rascunho, ItemVivo) -> Unit = { r, x -> refazer = null; maos.mexer { b, t -> r.valer(x.ex.tipo, b, t) } }
     HorizontalPagerScaffold(pag, pageIndicatorAnimationSpec = PagerScaffoldDefaults.FadeOutAnimationSpec) {
         HorizontalPager(pag) { p -> AnimatedPage(p, pag) { when (p) {
-            0 -> Controles(a, corpo, maos, corrigir)
+            0 -> Controles(a, corpo, agora, maos, corrigir)
             1 -> when {
                 i == null -> Meio(corpo.bpm, false, "Escolher", Cor.cartolina(a.cor), { maos.abrir(Tela.Outro) }) { Letra(a.nome, 22.dp, peso = 600); Letra("escolha o primeiro exercício", 15.dp, cor = Cor.apagada, linhas = 2) }
+                a.contagem != null && i.ex.alongar -> Alongando(a, i, a.contagem!!, corpo.bpm, agora, maos)
                 a.contagem != null -> Contando(a, i, a.contagem!!, sessoes, corpo.bpm, agora, maos)
                 a.descanso != null -> Pausa(a, a.descanso!!, sessoes, corpo.bpm, agora, maos, corrigir)
-                a.acabou -> Meio(corpo.bpm, false, "Terminar", Cor.cartolina(a.cor), maos.terminar) { AMao("tudo feito", 34.dp); Letra(plural(a.feitas, "série", "séries"), 16.dp, cor = Cor.apagada) }
+                a.acabou -> Meio(corpo.bpm, false, "Terminar", Cor.cartolina(a.cor), maos.terminar) { AMao("tudo feito", 34.dp); Letra(plural(a.seriesFeitas, "série", "séries"), 16.dp, cor = Cor.apagada) }
+                i.ex.alongar -> Alongar(a, i, corpo.bpm, { maos.mexer { b, _ -> b.pular() } }) { feito(rascunho!!, i) }
                 i.ex.porDist -> Percurso(a, i, sessoes, corpo.bpm) { feito(rascunho!!, i) }
-                else -> Fazer(a, i, rascunho!!, sessoes, corpo.bpm, maos, feito)
+                else -> Fazer(a, i, rascunho!!, sessoes, corpo.bpm, sobra, maos, feito)
             }
             else -> DoCorpo(a, corpo, medidas, fcMax, agora, maos)
         } } }
@@ -92,7 +96,7 @@ fun Meio(bpm: Int, anel: Boolean, botao: String, cor: Color, clique: () -> Unit,
 }
 
 @Composable
-private fun Nome(i: ItemVivo) = Letra(i.ex.nome, 16.dp, Modifier.widthIn(max = 150.dp), peso = 600, linhas = 2)
+private fun Nome(i: ItemVivo) = Letra(i.ex.nome, if (i.ex.nome.length > 18) 15.dp else 16.dp, Modifier.widthIn(max = 150.dp), peso = 600, linhas = 2)
 
 /** Um número com a unidade embaixo. O que está marcado ganha o risco de caneta e responde à borda e aos botões. */
 @Composable
@@ -131,13 +135,38 @@ private fun Percurso(a: Andamento, i: ItemVivo, sessoes: List<Sessao>, bpm: Int,
 /** Os tempos já feitos nesta mesma distância, do mais novo para o mais antigo. */
 private fun temposDe(i: ItemVivo, sessoes: List<Sessao>) = sessoes.flatMap { s -> s.itens.filter { it.ex == i.plano.ex && it.dist == i.ex.percurso } }.flatMap { it.series }.mapNotNull { it.seg }
 
+/** Antes de alongar: quanto dura. Dá para pular num toque, no dia sem tempo. */
 @Composable
-private fun Fazer(a: Andamento, i: ItemVivo, r: Rascunho, sessoes: List<Sessao>, bpm: Int, maos: Maos, feito: (Rascunho, ItemVivo) -> Unit) {
+private fun Alongar(a: Andamento, i: ItemVivo, bpm: Int, pular: () -> Unit, comecar: () -> Unit) {
+    val tato = LocalHapticFeedback.current
+    Meio(bpm, false, "Começar", Cor.cartolina(a.cor), { tato.performHapticFeedback(HapticFeedbackType.Confirm); comecar() }) {
+        Nome(i); Letra("${(i.ex.segAlong / 60.0).roundToInt()} min", 38.dp, peso = 600)
+        Letra("pular hoje", 16.dp, Modifier.clickable(onClick = pular).padding(horizontal = 16.dp, vertical = 5.dp), Cor.caneta)
+    }
+}
+
+/** Alongando: a posição de agora, o que falta nela e a próxima. O relógio vibra e troca sozinho; a tela fica acesa porque a mão está no chão. */
+@Composable
+private fun Alongando(a: Andamento, i: ItemVivo, c: Contagem, bpm: Int, agora: Long, maos: Maos) {
+    val cor = Cor.cartolina(a.cor); val l = remember(i.ex) { i.ex.etapas }; val preparo = c.preparo(agora); val ms = maxOf(0L, c.ms(agora)); val k = l.em(ms); val e = l[k]; val depois = l.getOrNull(k + 1)
+    val vista = LocalView.current; DisposableEffect(vista) { vista.keepScreenOn = true; onDispose { vista.keepScreenOn = false } }
+    val falta = maxOf(0L, e.fim * 1000L - ms)
+    Anel(if (preparo > 0) 0f else falta / ((e.fim - e.ini) * 1000f), cor)
+    Meio(bpm, true, if (preparo > 0) "Cancelar" else if (depois == null) "Pronto" else "Próxima", cor, { maos.mexer { b, t -> if (preparo > 0) b.cancelarContagem() else b.proximaPosicao(b.pausadoEm ?: t) } }) {
+        if (e.lado.isNotEmpty()) Letra(e.lado, 16.dp, cor = Cor.lapis, peso = 600)
+        Letra(e.nome, if (e.nome.length > 17) 16.dp else 18.dp, Modifier.widthIn(max = 152.dp), peso = 600, linhas = 2)
+        Letra(if (preparo > 0) "$preparo" else relogio((falta + 999) / 1000), 50.dp, peso = 600, cor = if (preparo > 0) cor else Cor.tinta)
+        Letra(if (preparo > 0) "prepare" else if (depois == null) "é a última" else "depois: " + if (depois.nome == e.nome) depois.lado else depois.nome.lowercase(), 14.dp, Modifier.widthIn(max = 176.dp), Cor.apagada)
+    }
+}
+
+@Composable
+private fun Fazer(a: Andamento, i: ItemVivo, r: Rascunho, sessoes: List<Sessao>, bpm: Int, sobra: Int?, maos: Maos, feito: (Rascunho, ItemVivo) -> Unit) {
     val tato = LocalHapticFeedback.current; fun mudar(n: Int, fino: Boolean) { r.mudar(n, fino); tato.performHapticFeedback(HapticFeedbackType.SegmentTick) }
     val ult = remember(i.plano.ex, i.maq, sessoes) { ultimaVez(sessoes, i.plano.ex, i.maq, i.vez) }; val sobe = if (i.series.isEmpty()) podeSubir(i.plano, i.ex, ult) else null
     Meio(bpm, false, if (i.ex.cardio || i.ex.tipo == "tempo") "Começar" else "Feito", Cor.cartolina(a.cor), { tato.performHapticFeedback(HapticFeedbackType.Confirm); feito(r, i) }, Modifier.coroa { mudar(it, true) }) {
         Nome(i)
-        val recado = i.plano.obs.takeIf { i.series.isEmpty() }
+        val recado = if (i.series.isNotEmpty()) null else i.plano.obs ?: sobra?.takeIf { (i.ex.tipo == "carga" || i.ex.tipo == "corpo") && i.ex.maqs.size <= 1 }?.let(::sobraTxt)
         if (recado != null) Letra(recado, 13.dp, Modifier.widthIn(max = 156.dp), Cor.lapis, linhas = if (i.ex.cardio) 2 else 1)
         else if (i.maq.isNotEmpty() && i.ex.maqs.size > 1) Letra(i.maq, 13.dp, Modifier.widthIn(max = 130.dp).clickable { maos.abrir(Tela.Maquinas) }, Cor.apagada)
         LinhaDeNumeros({ mudar(it, false) }) {
@@ -205,14 +234,16 @@ private fun Contando(a: Andamento, i: ItemVivo, c: Contagem, sessoes: List<Sessa
 }
 
 @Composable
-private fun Controles(a: Andamento, corpo: Corpo, maos: Maos, corrigir: () -> Unit) = Lista(topo = { Topo(corpo.bpm) }) {
+private fun Controles(a: Andamento, corpo: Corpo, agora: Long, maos: Maos, corrigir: () -> Unit) = Lista(topo = { Topo(corpo.bpm) }) {
     val i = a.item
     item { Titulo(a.nome) }
     i?.plano?.obs?.let { item { Recado(it, Cor.lapis) } }
+    if (i != null && i.ex.alongar) i.ex.etapas.let { l -> l[l.em(a.contagem?.ms(agora) ?: 0)] }.let { e -> if (e.dica.isNotEmpty()) item { Recado("${e.nome}: ${e.dica.replaceFirstChar { it.lowercase() }}", Cor.apagada) } }
     item { if (a.pausado) Opcao("Continuar", "treino em pausa", "seguir", Cor.cartolina(a.cor), clique = maos.retomar) else Opcao("Pausar", null, "pausa", clique = maos.pausar) }
     item { Opcao("Exercícios", "${a.itens.count { it.feito }} de ${a.itens.size} prontos", "lista") { maos.abrir(Tela.Exercicios) } }
     if (i != null && i.ex.maqs.size > 1) item { Opcao("Máquina", i.maq, "troca") { maos.abrir(Tela.Maquinas) } }
     if (i != null) item { Opcao("Comentar", i.nota ?: i.ex.nome, "voz", clique = maos.comentar) }
+    if (i != null && i.ex.alongar && a.contagem != null) item { Opcao("Parar de alongar", "fica guardado o que já fez", "pular") { maos.mexer { b, t -> b.terminarContagem(b.pausadoEm ?: t) } } }
     if (i != null && a.contagem == null && !a.acabou) item { Opcao("Pular este", i.ex.nome, "pular") { maos.mexer { b, _ -> b.pular() } } }
     if (a.feitas > 0 && a.contagem == null) item { Opcao("Corrigir a última", null, "voltar", clique = corrigir) }
     item { Opcao("Terminar treino", null, "parar", clique = maos.terminar) }

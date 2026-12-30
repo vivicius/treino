@@ -138,4 +138,23 @@ class AndamentoTest {
         val r = e.pausar(t0 + 100 * seg).retomar(t0 + 160 * seg); assertEquals(listOf(360L to Toque.CHEGOU_NO_ALVO), seguir(r, t0 + 160 * seg, t0 + 999 * seg), "parou 1 minuto, avisa 1 minuto depois")
         assertNull(novo().proximoToque(t0))
     }
+
+    private val along = Plano(J.parseToJsonElement("""{"exercicios":{"alongar":{"nome":"Alongar","tipo":"tempo","posicoes":[{"nome":"Soltar","seg":60},{"nome":"Pombo","seg":40,"lados":2,"dica":"quadril reto"}]},"supino":{"nome":"Supino"}},
+        "treinos":{"A":{"nome":"A","itens":[{"ex":"alongar","series":1},{"ex":"supino","series":1,"desc":90}]}}}""").jsonObject)
+    @Test fun `alongamento vibra a cada troca e termina sozinho`() {
+        var a = Andamento.novo("A", along.treinos[0].second, along, emptyList(), t0); assertEquals(140, a.item!!.proxima(emptyList()).seg)
+        a = a.comecar(140, null, t0, preparo = 5); val z = t0 + 5 * seg; val l = ArrayList<Pair<Long, Toque>>(); var t = t0; while (true) { val p = a.proximoToque(t) ?: break; l += (p.first - z) / 1000 to p.second; t = p.first }
+        assertEquals(listOf(-3L to Toque.PREPARAR, -2L to Toque.PREPARAR, -1L to Toque.PREPARAR, 0L to Toque.COMECOU, 60L to Toque.TROCAR, 100L to Toque.TROCAR, 140L to Toque.CHEGOU_NO_ALVO), l)
+        assertEquals(a, a.conferir(z + 139 * seg)); val fim = a.conferir(z + 141 * seg); assertNull(fim.contagem); assertEquals(140, fim.itens[0].series.single().seg); assertEquals(1, fim.atual); assertNull(fim.descanso, "não pede pausa")
+        val s = fim.fazerSerie(20.0, 8.0, z + 200 * seg).terminar(z + 210 * seg, null, null, fuso); assertEquals(listOf(true, null), s.itens.map { it.along }); assertEquals(1, resumo(s).series); assertTrue(s.vale)
+    }
+    @Test fun `alongamento adiantado, em pausa e parado antes`() {
+        var a = Andamento.novo("A", along.treinos[0].second, along, emptyList(), t0).comecar(140, null, t0)
+        a = a.proximaPosicao(t0 + 20 * seg); assertEquals(60_000, a.contagem!!.ms(t0 + 20 * seg)) // pulou 40 s do primeiro
+        assertEquals(t0 + 60 * seg to Toque.TROCAR, a.proximoToque(t0 + 20 * seg))
+        a = a.pausar(t0 + 30 * seg); assertEquals(a, a.conferir(t0 + 900 * seg)); a = a.proximaPosicao(a.pausadoEm!!); a = a.retomar(t0 + 100 * seg); assertEquals(100_000, a.contagem!!.ms(t0 + 100 * seg)) // e 30 s do segundo
+        val fim = a.proximaPosicao(t0 + 110 * seg); assertNull(fim.contagem); assertEquals(20 + 10 + 10, fim.itens[0].series.single().seg)
+        assertNull(novoAlong().proximaPosicao(t0).contagem?.takeIf { it.pulou != 60_000L }); assertEquals(0, novoAlong().terminarContagem(t0).feitas)
+    }
+    private fun novoAlong() = Andamento.novo("A", along.treinos[0].second, along, emptyList(), t0).comecar(140, null, t0)
 }
