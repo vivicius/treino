@@ -5,14 +5,16 @@ import { esc, ic, caixinha } from '../desenhos.js';
 import { dm } from './hoje.js';
 
 const DIA = ['domingo', 'segunda', 'terça', 'quarta', 'quinta', 'sexta', 'sábado'], CURTO = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'];
+// o dia pode vir do endereço da página: só vale AAAA-MM-DD
+const ehDia = d => /^\d{4}-\d\d-\d\d$/.test(d || '');
 const nomeDia = d => DIA[N.dataDe(d).getDay()];
 
 export function telaComida({ arg, hoje, E }) {
-  const P = G.plano(), C = G.comida(), R = N.refeicoesDe(P), ini = N.segundaDe(/^\d{4}-\d\d-\d\d$/.test(arg || '') ? arg : hoje), D = N.semanaDe(ini), atual = D.includes(hoje);
+  const P = G.plano(), C = G.comida(), R = N.refeicoesDe(P), ini = N.segundaDe(ehDia(arg) ? arg : hoje), D = N.semanaDe(ini), atual = D.includes(hoje);
   if (!R.length) return '<p class="vazio">Nenhuma refeição cadastrada.</p><a class="bt forte" href="#/comida~refeicoes">Escolher as refeições</a>';
   const grade = `<table class="grade"><thead><tr><th scope="col"><span class="so-leitor">Dia</span></th>${R.map(r => `<th scope="col">${esc(r.nome)}${r.combinado ? `<small>${esc(r.combinado)}</small>` : ''}</th>`).join('')}</tr></thead><tbody>${D.map(d => {
     const temNota = R.some(r => (C[N.chaveComida(d, r.id)] || {}).nota);
-    return `<tr class="${d === hoje ? 'hoje' : d > hoje ? 'depois' : ''}"><th scope="row"><a href="#/comida${atual ? '' : '/' + ini}~dia/${d}" aria-label="${nomeDia(d)}, ${dm(d)}: ver e anotar"><b>${CURTO[N.dataDe(d).getDay()]}</b><span>${dm(d)}</span>${temNota ? ic('nota') : ''}</a></th>${R.map(r => { const ok = N.comeu(C, d, r.id); return `<td><button data-a="comer" data-d="${d}" data-r="${esc(r.id)}" aria-pressed="${ok}" aria-label="${esc(r.nome)}, ${nomeDia(d)}"${d > hoje ? ' disabled' : ''}>${caixinha(ok, E.recem === d + r.id)}</button></td>`; }).join('')}</tr>`;
+    return `<tr class="${d === hoje ? 'hoje' : d > hoje ? 'depois' : ''}"><th scope="row"><a href="#/comida${atual ? '' : '/' + ini}~dia/${d}" aria-label="${nomeDia(d)}, ${dm(d)}: ver e anotar"><b>${CURTO[N.dataDe(d).getDay()]}</b><span>${dm(d)}</span>${temNota ? ic('nota') : ''}</a></th>${R.map(r => { const ok = N.comeu(C, d, r.id); return `<td><button data-a="comer" data-d="${esc(d)}" data-r="${esc(r.id)}" aria-pressed="${ok}" aria-label="${esc(r.nome)}, ${nomeDia(d)}"${d > hoje ? ' disabled' : ''}>${caixinha(ok, E.recem === d + r.id)}</button></td>`; }).join('')}</tr>`;
   }).join('')}</tbody></table>`;
 
   // quatro semanas até ontem: qual refeição mais escapa
@@ -23,8 +25,9 @@ export function telaComida({ arg, hoje, E }) {
 }
 
 export function folhaDia({ args: [d] }) {
+  if (!ehDia(d)) return { titulo: 'Comida', html: '<p class="vazio">Este dia não existe.</p>' };
   const C = G.comida(), R = N.refeicoesDe(G.plano());
-  return { titulo: `${nomeDia(d)[0].toUpperCase()}${nomeDia(d).slice(1)}, ${dm(d)}`, html: `<ul class="dia-comida">${R.map(r => { const c = C[N.chaveComida(d, r.id)] || {}, ok = N.comeu(C, d, r.id); return `<li><button class="prato" aria-pressed="${ok}" data-a="comer" data-d="${d}" data-r="${esc(r.id)}">${caixinha(ok)}<span><b>${esc(r.nome)}</b>${r.combinado ? `<small>${esc(r.combinado)}</small>` : ''}</span></button><label><span class="so-leitor">Anotação de ${esc(r.nome)}</span><input class="caneta" data-m="notaComida" data-d="${d}" data-r="${esc(r.id)}" value="${esc(c.nota || '')}" maxlength="120" placeholder="o que foi (se quiser)"></label></li>`; }).join('')}</ul>` };
+  return { titulo: `${nomeDia(d)[0].toUpperCase()}${nomeDia(d).slice(1)}, ${dm(d)}`, html: `<ul class="dia-comida">${R.map(r => { const c = C[N.chaveComida(d, r.id)] || {}, ok = N.comeu(C, d, r.id); return `<li><button class="prato" aria-pressed="${ok}" data-a="comer" data-d="${esc(d)}" data-r="${esc(r.id)}">${caixinha(ok)}<span><b>${esc(r.nome)}</b>${r.combinado ? `<small>${esc(r.combinado)}</small>` : ''}</span></button><label><span class="so-leitor">Anotação de ${esc(r.nome)}</span><input class="caneta" data-m="notaComida" data-d="${esc(d)}" data-r="${esc(r.id)}" value="${esc(c.nota || '')}" maxlength="120" placeholder="o que foi (se quiser)"></label></li>`; }).join('')}</ul>` };
 }
 
 const HORAS = { cafe: '08:00', almoco: '12:00', tarde: '16:00', janta: '20:00' };
